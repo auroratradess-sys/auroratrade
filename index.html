@@ -88,7 +88,7 @@ input:focus,select:focus{outline:none;box-shadow:0 0 0 3px rgba(16,27,45,.12);bo
   </nav>
 </div>
 <script>
-const API='', SESSION='aurora_live_sess', WHATSAPP='2348162314640', TASK_SEC=90, REF_REWARD=850;
+const API='', SESSION='aurora_live_sess', WHATSAPP='2348162314640', SUPPORT_EMAIL='auroratradess@gmail.com', TASK_SEC=90, REF_REWARD=850;
 const VIP=[{level:1,price:6500,daily:932,name:'VIP 1'},{level:2,price:8500,daily:1800,name:'VIP 2'},{level:3,price:12000,daily:2500,name:'VIP 3'},{level:4,price:15000,daily:3200,name:'VIP 4'}];
 let currentUser=null, timer=null, left=TASK_SEC, reward=0, chartMode='candle', rewardClaimed=false;
 
@@ -237,7 +237,12 @@ function profile(){
   <div class="flex justify-between"><span class="text-soft">Code</span><span class="font-semibold">${u.referralCode}</span></div></div>
   <div class="card p-5 mb-3"><button onclick="go('history')" class="w-full text-left text-sm font-medium">History →</button></div>
   <div class="card p-5 mb-3"><button onclick="go('withdraw')" class="w-full text-left text-sm font-medium">Withdraw →</button></div>
-  <div class="card p-5 mb-4"><a href="https://wa.me/${WHATSAPP}" class="text-navy font-medium text-sm">Support · 0816 231 4640</a></div>
+  <div class="card p-5 mb-4">
+  <h3 class="font-semibold text-sm text-navy mb-2">Customer Support</h3>
+  <a href="https://wa.me/${WHATSAPP}" class="text-navy font-medium text-sm block">WhatsApp · 0816 231 4640</a>
+  <a href="mailto:auroratradess@gmail.com" class="text-navy font-medium text-sm block mt-2">Email · auroratradess@gmail.com</a>
+  <p class="text-xs text-soft mt-2">For complaints and account help</p>
+</div>
   <button onclick="logout()" class="w-full py-3.5 rounded-xl border border-danger text-danger font-semibold text-sm">Sign Out</button>`;
 }
 
