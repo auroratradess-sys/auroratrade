@@ -1,13 +1,14 @@
-# Aurora Trades
+# Aurora Trades (Persistent)
 
-Start: node server.js
+## Render setup (required for saving accounts)
 
-Deploy on Render:
-- Start Command: node server.js
-- Build Command: (empty)
+1. In Render: New → PostgreSQL (free)
+2. Copy the "Internal Database URL"
+3. On your Web Service → Environment → Add:
+   Key: DATABASE_URL
+   Value: (paste the Internal Database URL)
+4. Start Command: node server.js
+5. Build Command: yarn install
+6. Redeploy
 
-User: https://your-app.onrender.com
-Admin: https://your-app.onrender.com/admin.html
-
-Admin login: 08000000001 / control2026
-WhatsApp: 08162314640
+Without DATABASE_URL, accounts are wiped when the free server sleeps.
