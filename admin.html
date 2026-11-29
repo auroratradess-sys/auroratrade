@@ -51,6 +51,19 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#C6A66B}
       </div>
       <p id="up-msg" class="text-sm mt-2 hidden"></p>
     </div>
+    
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">Send Money / Bonus</h2>
+      <p class="text-sm text-soft mb-3">Credit or deduct any registered user by phone</p>
+      <div class="flex flex-col gap-3">
+        <input type="tel" id="credit-phone" maxlength="11" placeholder="User phone (11 digits)" class="w-full px-4 py-3"/>
+        <input type="number" id="credit-amount" placeholder="Amount (e.g. 500 or -200)" class="w-full px-4 py-3"/>
+        <input type="text" id="credit-note" placeholder="Note (e.g. Welcome bonus, Correction)" class="w-full px-4 py-3"/>
+        <button onclick="sendCredit()" class="btn px-6 py-3 rounded-xl">Send to User</button>
+      </div>
+      <p id="credit-msg" class="text-sm mt-2 hidden"></p>
+    </div>
+
     <div class="card p-5"><h2 class="font-bold text-lg text-white mb-3">Pending Withdrawals</h2><div id="pending-list"></div></div>
     <div class="card p-5"><h2 class="font-bold text-lg text-white mb-3">Users</h2>
       <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-soft border-b border-[#1e2f48]"><th class="pb-2 pr-2">On</th><th class="pb-2 pr-3">Name</th><th class="pb-2 pr-3">Phone</th><th class="pb-2 pr-3">VIP</th><th class="pb-2 pr-3">Bal</th><th class="pb-2">Status</th></tr></thead><tbody id="users-table"></tbody></table></div>
@@ -147,6 +160,24 @@ async function quickUpgrade(){
 async function setVip(phone,level){try{await api('/api/admin/set-vip',{method:'POST',body:JSON.stringify({phone,level:parseInt(level)})});toast('VIP updated');render();}catch(e){toast(e.message,'error');}}
 async function actWd(id,action){try{await api('/api/admin/withdrawal-action',{method:'POST',body:JSON.stringify({id,action})});toast(action);render();}catch(e){toast(e.message,'error');}}
 async function toggleStatus(userId){try{const d=await api('/api/admin/toggle-status',{method:'POST',body:JSON.stringify({userId})});toast(d.status);render();}catch(e){toast(e.message,'error');}}
+
+async function sendCredit(){
+  const phone=document.getElementById('credit-phone').value.trim();
+  const amount=parseFloat(document.getElementById('credit-amount').value);
+  const note=document.getElementById('credit-note').value.trim()||'Admin bonus';
+  const msg=document.getElementById('credit-msg');
+  if(!/^\d{11}$/.test(phone)){msg.textContent='Enter valid 11-digit phone';msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');return;}
+  if(!amount||isNaN(amount)||amount===0){msg.textContent='Enter a non-zero amount';msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');return;}
+  if(!confirm((amount>0?'Credit ':'Deduct ')+'₦'+Math.abs(amount).toLocaleString()+' for '+phone+'?'))return;
+  try{
+    const d=await api('/api/admin/credit',{method:'POST',body:JSON.stringify({phone,amount,note})});
+    msg.textContent='✓ '+d.name+' new balance ₦'+Number(d.balance).toLocaleString()+' ('+(amount>0?'+':'')+amount+')';
+    msg.className='text-sm mt-2 text-emerald';msg.classList.remove('hidden');
+    toast('Done');render();
+    document.getElementById('credit-amount').value='';
+  }catch(e){msg.textContent=e.message;msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');}
+}
+
 async function sendAnn(){const text=document.getElementById('ann-text').value.trim();if(!text)return;try{await api('/api/admin/announce',{method:'POST',body:JSON.stringify({text})});toast('Sent');document.getElementById('ann-text').value='';}catch(e){toast(e.message,'error');}}
 if(localStorage.getItem(ADMIN_SESS))showDash();
 </script>

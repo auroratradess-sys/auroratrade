@@ -354,6 +354,32 @@ async function handleAPI(req, res, pathname) {
     await saveDB(db);
     return send(res, 200, { ok: true, status: user.status });
   }
+
+  if (pathname === '/api/admin/credit' && method === 'POST') {
+    const body = await parseBody(req);
+    const phone = String(body.phone || '').trim();
+    const amount = parseFloat(body.amount);
+    const note = String(body.note || 'Admin bonus').trim() || 'Admin bonus';
+    if (!/^\d{11}$/.test(phone)) return send(res, 400, { error: 'Valid 11-digit phone required' });
+    if (!amount || isNaN(amount) || amount === 0) return send(res, 400, { error: 'Enter a non-zero amount' });
+    const user = db.users.find(u => u.phone === phone && u.role === 'user');
+    if (!user) return send(res, 404, { error: 'User not found' });
+    if (amount < 0 && user.balance + amount < 0) return send(res, 400, { error: 'Insufficient user balance for deduction' });
+    user.balance += amount;
+    if (amount > 0) {
+      user.totalEarnings = (user.totalEarnings || 0) + amount;
+      user.todayEarnings = (user.todayEarnings || 0) + amount;
+    }
+    const txType = amount > 0 ? 'admin_bonus' : 'admin_deduction';
+    db.transactions.push({
+      id: uid('tx'), userId: user.id, type: txType, amount: amount,
+      status: 'success', date: new Date().toISOString(), ref: 'AD-' + Date.now(),
+      meta: { note: note }
+    });
+    await saveDB(db);
+    return send(res, 200, { ok: true, name: user.name, phone: user.phone, balance: user.balance, amount, note });
+  }
+
   if (pathname === '/api/admin/announce' && method === 'POST') {
     const body = await parseBody(req);
     if (!body.text) return send(res, 400, { error: 'Empty' });
