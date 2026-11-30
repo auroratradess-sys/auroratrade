@@ -78,6 +78,7 @@ input:focus,select:focus{outline:none;box-shadow:0 0 0 3px rgba(16,27,45,.12);bo
   <div id="page-withdraw" class="page p-4 max-w-lg mx-auto fade hidden"></div>
   <div id="page-history" class="page p-4 max-w-lg mx-auto fade hidden"></div>
   <div id="page-referrals" class="page p-4 max-w-lg mx-auto fade hidden"></div>
+  <div id="page-support" class="page p-4 max-w-lg mx-auto fade hidden"></div>
   <div id="page-profile" class="page p-4 max-w-lg mx-auto fade hidden"></div>
   <nav class="bottom-nav fixed bottom-0 left-0 right-0 bg-white border-t border-line flex justify-around py-2 z-30">
     <button onclick="go('home')" data-p="home" class="nav-item flex flex-col items-center gap-0.5 px-2 py-1 text-soft text-[10px] font-medium"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1h-2z"/></svg>Home</button>
@@ -130,7 +131,7 @@ function enter(){document.getElementById('auth').classList.add('hidden');documen
 async function refreshUser(){if(!currentUser)return;try{const d=await api('/api/user/'+currentUser.id);currentUser=d.user;saveSess(currentUser);}catch(e){}}
 
 function go(p){if(timer&&p!=='task'){clearInterval(timer);timer=null;}document.getElementById('notif-panel').classList.add('hidden');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));const el=document.getElementById('page-'+p);if(el){el.classList.remove('hidden');el.classList.add('fade');}document.querySelectorAll('.nav-item').forEach(n=>{n.classList.remove('active');if(n.dataset.p===p)n.classList.add('active');});
-if(p==='home')home();else if(p==='tasks')tasks();else if(p==='vip')vipPage();else if(p==='withdraw')withdraw();else if(p==='history')history();else if(p==='referrals')referrals();else if(p==='profile')profile();}
+if(p==='home')home();else if(p==='tasks')tasks();else if(p==='vip')vipPage();else if(p==='withdraw')withdraw();else if(p==='history')history();else if(p==='referrals')referrals();else if(p==='support')supportPage();else if(p==='profile')profile();}
 
 async function home(){
   await refreshUser();const u=currentUser;if(!u)return;
@@ -148,13 +149,76 @@ async function home(){
     ${recent.length===0?'<p class="text-center text-soft text-sm py-6">No activity</p>':recent.map(t=>`<div class="flex justify-between py-3 border-b border-line last:border-0"><div><p class="text-sm font-medium capitalize">${t.type.replace(/_/g,' ')}</p><p class="text-xs text-soft">${fdate(t.date)}</p></div><p class="text-sm font-semibold ${t.amount>=0?'text-emerald':''}">${t.amount>=0?'+':''}${money(t.amount)}</p></div>`).join('')}</div>`;
 }
 
+
 function vipPage(){
   const u=currentUser;
-  document.getElementById('page-vip').innerHTML=`<div class="mb-5"><h1 class="text-xl font-bold text-navy">Membership</h1><p class="text-sm text-soft">1 activity/day = full daily reward (after admin approval)</p></div>
-  ${VIP.map(v=>`<div class="card p-5 mb-3 ${u.vipLevel===v.level?'ring-2 ring-gold':''}"><div class="flex justify-between mb-2"><h3 class="font-bold">${v.name}</h3><div class="text-right"><p class="font-extrabold">${money(v.price)}</p><p class="text-xs text-emerald">${money(v.daily)}/day</p></div></div>
-  ${u.vipLevel===v.level?'<div class="text-center py-2 bg-gold-soft rounded-xl text-gold text-sm font-semibold">Current</div>':`<a href="https://wa.me/${WHATSAPP}?text=${encodeURIComponent('Hello Aurora Trades, I want '+v.name+' (₦'+v.price.toLocaleString()+'). Phone: '+u.phone)}" target="_blank" class="btn w-full py-3 rounded-xl text-sm font-semibold block text-center">Pay via WhatsApp</a>`}</div>`).join('')}
-  <div class="card p-4 text-center bg-ivory mt-2"><p class="text-sm">Support: <a href="https://wa.me/${WHATSAPP}" class="text-navy font-semibold">0816 231 4640</a></p></div>`;
+  document.getElementById('page-vip').innerHTML=`<div class="mb-5"><h1 class="text-xl font-bold text-navy">Membership</h1><p class="text-sm text-soft">1 activity/day = full daily reward after approval</p></div>
+  <div id="vip-active-req" class="mb-4"></div>
+  ${VIP.map(v=>`<div class="card p-5 mb-3 ${u.vipLevel===v.level?'ring-2 ring-gold':''}">
+    <div class="flex justify-between mb-2"><h3 class="font-bold">${v.name}</h3><div class="text-right"><p class="font-extrabold">${money(v.price)}</p><p class="text-xs text-emerald">${money(v.daily)}/day</p></div></div>
+    ${u.vipLevel===v.level?'<div class="text-center py-2 bg-gold-soft rounded-xl text-gold text-sm font-semibold">Current Plan</div>':
+    `<button onclick="requestVip(${v.level})" class="btn w-full py-3 rounded-xl text-sm font-semibold">Subscribe · ${money(v.price)}</button>`}
+  </div>`).join('')}
+  <div class="card p-4 text-center bg-ivory mt-2">
+    <p class="text-sm">Support chat is available in-app</p>
+    <button onclick="go('support')" class="text-navy font-semibold text-sm mt-1">Open Support →</button>
+    <p class="text-xs text-soft mt-2">Email: auroratradess@gmail.com · WhatsApp 0816 231 4640</p>
+  </div>`;
+  loadVipRequest();
 }
+async function loadVipRequest(){
+  if(!currentUser)return;
+  try{
+    const d=await api('/api/vip/request/'+currentUser.id);
+    const r=(d.requests||[]).find(x=>['awaiting_account','awaiting_payment','paid_pending'].includes(x.status));
+    const box=document.getElementById('vip-active-req');
+    if(!box)return;
+    if(!r){box.innerHTML='';return;}
+    if(r.status==='awaiting_account'){
+      box.innerHTML=`<div class="card p-5 border border-gold bg-gold-soft text-center">
+        <div class="loader mx-auto mb-3"></div>
+        <p class="font-semibold text-navy">${r.planName} requested</p>
+        <p class="text-sm text-soft mt-1">Fetching payment account… Admin will provide details shortly.</p>
+        <p class="text-xs text-soft mt-2">This updates automatically</p>
+      </div>`;
+      setTimeout(loadVipRequest, 5000);
+    } else if(r.status==='awaiting_payment'&&r.bank){
+      box.innerHTML=`<div class="card p-5 border-2 border-navy">
+        <p class="text-xs text-soft uppercase tracking-wide mb-1">Pay exactly</p>
+        <p class="text-2xl font-extrabold text-navy mb-3">${money(r.price)}</p>
+        <div class="bg-ivory rounded-xl p-4 space-y-2 text-sm">
+          <div class="flex justify-between"><span class="text-soft">Bank</span><span class="font-semibold">${r.bank.bankName}</span></div>
+          <div class="flex justify-between"><span class="text-soft">Account</span><span class="font-bold text-lg tracking-wide">${r.bank.accountNumber}</span></div>
+          <div class="flex justify-between"><span class="text-soft">Name</span><span class="font-semibold">${r.bank.accountName}</span></div>
+        </div>
+        <p class="text-xs text-soft mt-3 text-center">Transfer ${money(r.price)} then tap below</p>
+        <button onclick="markVipPaid('${r.id}')" class="btn w-full py-3 rounded-xl text-sm font-semibold mt-3">I Have Paid</button>
+      </div>`;
+    } else if(r.status==='paid_pending'){
+      box.innerHTML=`<div class="card p-5 border border-emerald bg-emerald-light text-center">
+        <p class="font-semibold text-emerald">Payment submitted</p>
+        <p class="text-sm text-soft mt-1">Waiting for admin confirmation. Your VIP will activate after approval.</p>
+      </div>`;
+      setTimeout(loadVipRequest, 8000);
+    }
+  }catch(e){}
+}
+async function requestVip(level){
+  if(!currentUser)return;
+  try{
+    await api('/api/vip/request',{method:'POST',body:JSON.stringify({userId:currentUser.id,level})});
+    toast('Request sent. Waiting for account details…','info');
+    vipPage();
+  }catch(e){toast(e.message,'error');}
+}
+async function markVipPaid(requestId){
+  try{
+    await api('/api/vip/mark-paid',{method:'POST',body:JSON.stringify({userId:currentUser.id,requestId})});
+    toast('Marked as paid. Awaiting confirmation');
+    loadVipRequest();
+  }catch(e){toast(e.message,'error');}
+}
+
 
 async function tasks(){
   await refreshUser();const u=currentUser;
@@ -228,6 +292,46 @@ async function referrals(){
   <div class="card p-5">${refs.length===0?'<p class="text-center text-soft py-6 text-sm">No referrals yet</p>':refs.map(r=>`<div class="flex justify-between py-3 border-b border-line last:border-0"><div><p class="text-sm font-medium">${r.referredName||'User'}</p><p class="text-xs text-soft">${r.referredPhone||''}</p></div><span class="text-xs ${r.credited?'text-emerald':'text-soft'}">${r.credited?'Paid '+money(r.reward):r.status||'Registered'}</span></div>`).join('')}</div>`;
 }
 
+
+async function supportPage(){
+  document.getElementById('page-support').innerHTML=`
+    <div class="mb-4"><h1 class="text-xl font-bold text-navy">Support</h1>
+    <p class="text-sm text-soft">Chat with Aurora care team</p></div>
+    <div class="card p-0 overflow-hidden flex flex-col" style="height:60vh">
+      <div id="support-msgs" class="flex-1 overflow-y-auto p-4 space-y-2 bg-ivory"></div>
+      <div class="p-3 border-t border-line flex gap-2 bg-white">
+        <input id="support-input" class="flex-1 px-4 py-2.5 rounded-xl border border-line bg-ivory text-sm" placeholder="Type a message..."/>
+        <button onclick="sendSupportMsg()" class="btn px-4 py-2.5 rounded-xl text-sm font-semibold">Send</button>
+      </div>
+    </div>
+    <p class="text-xs text-soft text-center mt-3">Email: auroratradess@gmail.com · WhatsApp 0816 231 4640</p>`;
+  await refreshChat();
+  setInterval(refreshChat, 6000);
+}
+async function refreshChat(){
+  if(!currentUser)return;
+  const box=document.getElementById('support-msgs');
+  if(!box)return;
+  try{
+    const d=await api('/api/chat/thread?userId='+encodeURIComponent(currentUser.id));
+    const chat=d.chat;
+    box.innerHTML=(chat.messages||[]).map(m=>{
+      const mine=m.from==='user';
+      const color=mine?'bg-navy text-white ml-8':m.from==='agent'?'bg-emerald text-white mr-8':'bg-white border border-line text-navy mr-8';
+      return `<div class="${mine?'text-right':''}"><div class="inline-block px-3 py-2 rounded-2xl text-sm ${color}">${m.text}</div>
+      <p class="text-[10px] text-soft mt-0.5">${m.from==='bot'?'Aurora Bot':m.from==='agent'?'Support Agent':'You'}</p></div>`;
+    }).join('');
+    box.scrollTop=box.scrollHeight;
+  }catch(e){}
+}
+async function sendSupportMsg(){
+  const input=document.getElementById('support-input');
+  const text=input.value.trim();
+  if(!text)return;
+  input.value='';
+  try{await api('/api/chat/send',{method:'POST',body:JSON.stringify({userId:currentUser.id,text})});await refreshChat();}catch(e){toast(e.message,'error');}
+}
+
 function profile(){
   const u=currentUser;
   document.getElementById('page-profile').innerHTML=`<div class="mb-5"><h1 class="text-xl font-bold text-navy">Profile</h1></div>
@@ -235,6 +339,7 @@ function profile(){
   <h2 class="font-semibold text-lg">${u.name}</h2><p class="text-soft text-sm">${u.phone}</p></div>
   <div class="card p-5 mb-4 space-y-3 text-sm"><div class="flex justify-between"><span class="text-soft">Balance</span><span class="font-semibold">${money(u.balance)}</span></div>
   <div class="flex justify-between"><span class="text-soft">Code</span><span class="font-semibold">${u.referralCode}</span></div></div>
+  <div class="card p-5 mb-3"><button onclick="go('support')" class="w-full text-left text-sm font-medium text-navy">Support Chat →</button></div>
   <div class="card p-5 mb-3"><button onclick="go('history')" class="w-full text-left text-sm font-medium">History →</button></div>
   <div class="card p-5 mb-3"><button onclick="go('withdraw')" class="w-full text-left text-sm font-medium">Withdraw →</button></div>
   <div class="card p-5 mb-4">

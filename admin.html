@@ -52,6 +52,24 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#C6A66B}
       <p id="up-msg" class="text-sm mt-2 hidden"></p>
     </div>
     
+    
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">VIP Payment Requests</h2>
+      <p class="text-sm text-soft mb-3">Users waiting for account number or payment confirmation</p>
+      <div id="vip-req-list"></div>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">Support Chats</h2>
+      <div id="chat-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
+      <div id="chat-box" class="hidden mt-4 border border-[#1e2f48] rounded-xl p-3">
+        <div id="chat-messages" class="max-h-48 overflow-y-auto space-y-2 mb-3 text-sm"></div>
+        <div class="flex gap-2">
+          <input id="agent-msg" class="flex-1 px-3 py-2" placeholder="Reply as agent..."/>
+          <button onclick="sendAgentReply()" class="btn px-4 py-2 rounded-xl text-sm">Send</button>
+        </div>
+      </div>
+    </div>
+
     <div class="card p-5">
       <h2 class="font-bold text-lg text-white mb-3">Send Money / Bonus</h2>
       <p class="text-sm text-soft mb-3">Credit or deduct any registered user by phone</p>
@@ -96,6 +114,7 @@ function logout(){localStorage.removeItem(ADMIN_SESS);document.getElementById('d
 function showDash(){document.getElementById('login-screen').classList.add('hidden');document.getElementById('dashboard').classList.remove('hidden');render();setInterval(render,12000);}
 
 async function render(){
+  loadVipReqs();loadChats();
   try{
     const [stats,usersData,pendingData,taskPend,tasksData,refsData]=await Promise.all([
       api('/api/admin/stats'),api('/api/admin/users'),api('/api/admin/pending'),
@@ -160,6 +179,77 @@ async function quickUpgrade(){
 async function setVip(phone,level){try{await api('/api/admin/set-vip',{method:'POST',body:JSON.stringify({phone,level:parseInt(level)})});toast('VIP updated');render();}catch(e){toast(e.message,'error');}}
 async function actWd(id,action){try{await api('/api/admin/withdrawal-action',{method:'POST',body:JSON.stringify({id,action})});toast(action);render();}catch(e){toast(e.message,'error');}}
 async function toggleStatus(userId){try{const d=await api('/api/admin/toggle-status',{method:'POST',body:JSON.stringify({userId})});toast(d.status);render();}catch(e){toast(e.message,'error');}}
+
+
+let activeChatId = null;
+async function loadVipReqs(){
+  try{
+    const d=await api('/api/admin/vip-requests');
+    const list=d.requests||[];
+    const el=document.getElementById('vip-req-list');
+    if(!el)return;
+    const pending=list.filter(r=>['awaiting_account','awaiting_payment','paid_pending'].includes(r.status));
+    el.innerHTML=pending.length===0?'<p class="text-soft text-sm text-center py-4">No open VIP requests</p>':pending.map(r=>`
+      <div class="border border-[#1e2f48] rounded-xl p-4 mb-3">
+        <p class="font-bold text-white">${r.userName} (${r.userPhone})</p>
+        <p class="text-sm text-gold">${r.planName} · ₦${Number(r.price).toLocaleString()} · <span class="text-soft">${r.status}</span></p>
+        ${r.status==='awaiting_account'?`
+          <div class="mt-3 space-y-2">
+            <input id="bank-${r.id}" placeholder="Bank name" class="w-full px-3 py-2 text-sm"/>
+            <input id="accn-${r.id}" placeholder="Account number" class="w-full px-3 py-2 text-sm"/>
+            <input id="accname-${r.id}" placeholder="Account name" class="w-full px-3 py-2 text-sm"/>
+            <button onclick="setVipAccount('${r.id}')" class="btn px-4 py-2 rounded-xl text-sm">Send Account Details</button>
+          </div>`:''}
+        ${r.bank?`<p class="text-xs text-soft mt-2">${r.bank.bankName} · ${r.bank.accountNumber} · ${r.bank.accountName}</p>`:''}
+        ${r.status==='paid_pending'?`
+          <div class="flex gap-2 mt-3">
+            <button onclick="confirmVip('${r.id}','approve')" class="px-4 py-2 rounded-xl bg-emerald text-white text-sm font-bold">Confirm Payment</button>
+            <button onclick="confirmVip('${r.id}','reject')" class="px-4 py-2 rounded-xl bg-danger text-white text-sm font-bold">Reject</button>
+          </div>`:''}
+        ${r.status==='awaiting_payment'?`<p class="text-xs text-amber-400 mt-2">Waiting for user to pay & mark as paid</p>`:''}
+      </div>`).join('');
+  }catch(e){}
+}
+async function setVipAccount(id){
+  const bankName=document.getElementById('bank-'+id).value.trim();
+  const accountNumber=document.getElementById('accn-'+id).value.trim();
+  const accountName=document.getElementById('accname-'+id).value.trim();
+  if(!bankName||!accountNumber||!accountName){toast('Fill all bank fields','error');return;}
+  try{await api('/api/admin/vip-set-account',{method:'POST',body:JSON.stringify({requestId:id,bankName,accountNumber,accountName})});toast('Account sent to user');loadVipReqs();}catch(e){toast(e.message,'error');}
+}
+async function confirmVip(id,action){
+  try{await api('/api/admin/vip-confirm',{method:'POST',body:JSON.stringify({requestId:id,action})});toast(action==='approve'?'VIP activated':'Rejected');loadVipReqs();render();}catch(e){toast(e.message,'error');}
+}
+async function loadChats(){
+  try{
+    const d=await api('/api/admin/chats');
+    const list=d.chats||[];
+    const el=document.getElementById('chat-list');
+    if(!el)return;
+    el.innerHTML=list.length===0?'<p class="text-soft text-sm text-center py-4">No chats</p>':list.map(c=>`
+      <button onclick="openChat('${c.id}')" class="w-full text-left border border-[#1e2f48] rounded-xl p-3 mb-2 hover:bg-navy">
+        <div class="flex justify-between"><span class="font-medium text-white">${c.userName}</span>
+        <span class="text-xs ${c.status==='waiting_agent'?'text-amber-400':c.status==='agent'?'text-emerald':'text-soft'}">${c.status}</span></div>
+        <p class="text-xs text-soft mt-1">${c.userPhone} · ${(c.messages.slice(-1)[0]||{}).text||''}</p>
+      </button>`).join('');
+  }catch(e){}
+}
+async function openChat(id){
+  activeChatId=id;
+  const d=await api('/api/admin/chats');
+  const chat=(d.chats||[]).find(c=>c.id===id);
+  if(!chat)return;
+  document.getElementById('chat-box').classList.remove('hidden');
+  document.getElementById('chat-messages').innerHTML=chat.messages.map(m=>`
+    <div class="${m.from==='user'?'text-right':''}">
+      <span class="inline-block px-3 py-1.5 rounded-xl text-xs ${m.from==='user'?'bg-gold text-navy':m.from==='agent'?'bg-emerald text-white':'bg-[#1e2f48] text-soft'}">${m.from}: ${m.text}</span>
+    </div>`).join('');
+}
+async function sendAgentReply(){
+  const text=document.getElementById('agent-msg').value.trim();
+  if(!text||!activeChatId)return;
+  try{await api('/api/admin/chat/reply',{method:'POST',body:JSON.stringify({chatId:activeChatId,text})});document.getElementById('agent-msg').value='';openChat(activeChatId);loadChats();}catch(e){toast(e.message,'error');}
+}
 
 async function sendCredit(){
   const phone=document.getElementById('credit-phone').value.trim();

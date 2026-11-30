@@ -62,7 +62,7 @@ function fileLoad() {
   try {
     if (fs.existsSync(DATA_FILE)) return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   } catch (e) {}
-  return { users: [], transactions: [], withdrawals: [], referrals: [], announcements: [], completedTasks: [] };
+  return { users: [], transactions: [], withdrawals: [], referrals: [], announcements: [], completedTasks: [], vipRequests: [], chats: [], paymentAccounts: [] };
 }
 function fileSave(db) { fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2)); }
 
@@ -84,7 +84,7 @@ async function pgInit() {
     `);
     const r = await pool.query(`SELECT value FROM kv WHERE key = 'db'`);
     if (r.rows.length === 0) {
-      const empty = { users: [], transactions: [], withdrawals: [], referrals: [], announcements: [], completedTasks: [] };
+      const empty = { users: [], transactions: [], withdrawals: [], referrals: [], announcements: [], completedTasks: [], vipRequests: [], chats: [], paymentAccounts: [] };
       await pool.query(`INSERT INTO kv (key, value) VALUES ('db', $1)`, [JSON.stringify(empty)]);
     }
     console.log('PostgreSQL connected – data will persist');
@@ -132,6 +132,16 @@ async function ensureAdmin(db) {
   }
 }
 
+
+function normalizeDB(db) {
+  if (!db.vipRequests) db.vipRequests = [];
+  if (!db.chats) db.chats = [];
+  if (!db.paymentAccounts) db.paymentAccounts = [];
+  if (!db.completedTasks) db.completedTasks = [];
+  if (!db.announcements) db.announcements = [];
+  return db;
+}
+
 function payReferral(db, userId) {
   const ref = db.referrals.find(r => r.referredId === userId && !r.credited);
   if (!ref) return null;
@@ -144,7 +154,7 @@ function payReferral(db, userId) {
 }
 
 async function handleAPI(req, res, pathname) {
-  const db = await loadDB();
+  let db = normalizeDB(await loadDB());
   await ensureAdmin(db);
   const method = req.method;
 
@@ -378,6 +388,170 @@ async function handleAPI(req, res, pathname) {
     });
     await saveDB(db);
     return send(res, 200, { ok: true, name: user.name, phone: user.phone, balance: user.balance, amount, note });
+  }
+
+
+  // ---- VIP PAYMENT REQUESTS ----
+  if (pathname === '/api/vip/request' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.id === body.userId);
+    if (!user) return send(res, 404, { error: 'User not found' });
+    const level = parseInt(body.level);
+    const plan = VIP.find(v => v.level === level);
+    if (!plan) return send(res, 400, { error: 'Invalid VIP level' });
+    // cancel previous pending for same user
+    db.vipRequests.forEach(r => { if (r.userId === user.id && r.status === 'awaiting_account') r.status = 'cancelled'; });
+    const reqId = uid('vr');
+    const request = {
+      id: reqId, userId: user.id, userName: user.name, userPhone: user.phone,
+      level, price: plan.price, planName: plan.name,
+      status: 'awaiting_account', // awaiting_account | awaiting_payment | paid_pending | approved | rejected
+      bank: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+    };
+    db.vipRequests.push(request);
+    await saveDB(db);
+    return send(res, 200, { request });
+  }
+  if (pathname.startsWith('/api/vip/request/') && method === 'GET') {
+    const userId = pathname.split('/')[4];
+    const list = (db.vipRequests || []).filter(r => r.userId === userId).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+    return send(res, 200, { requests: list });
+  }
+  if (pathname === '/api/vip/mark-paid' && method === 'POST') {
+    const body = await parseBody(req);
+    const r = (db.vipRequests || []).find(x => x.id === body.requestId);
+    if (!r) return send(res, 404, { error: 'Request not found' });
+    if (r.userId !== body.userId) return send(res, 403, { error: 'Forbidden' });
+    if (r.status !== 'awaiting_payment') return send(res, 400, { error: 'Not awaiting payment' });
+    r.status = 'paid_pending';
+    r.updatedAt = new Date().toISOString();
+    r.paidNote = body.note || '';
+    await saveDB(db);
+    return send(res, 200, { request: r });
+  }
+  if (pathname === '/api/admin/vip-requests' && method === 'GET') {
+    const list = (db.vipRequests || []).slice().sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+    return send(res, 200, { requests: list });
+  }
+  if (pathname === '/api/admin/vip-set-account' && method === 'POST') {
+    const body = await parseBody(req);
+    const r = (db.vipRequests || []).find(x => x.id === body.requestId);
+    if (!r) return send(res, 404, { error: 'Not found' });
+    r.bank = {
+      bankName: body.bankName || '',
+      accountNumber: body.accountNumber || '',
+      accountName: body.accountName || ''
+    };
+    r.status = 'awaiting_payment';
+    r.updatedAt = new Date().toISOString();
+    await saveDB(db);
+    return send(res, 200, { request: r });
+  }
+  if (pathname === '/api/admin/vip-confirm' && method === 'POST') {
+    const body = await parseBody(req);
+    const r = (db.vipRequests || []).find(x => x.id === body.requestId);
+    if (!r) return send(res, 404, { error: 'Not found' });
+    const user = db.users.find(u => u.id === r.userId);
+    if (!user) return send(res, 404, { error: 'User not found' });
+    if (body.action === 'approve') {
+      const wasZero = user.vipLevel === 0;
+      user.vipLevel = r.level;
+      r.status = 'approved';
+      r.updatedAt = new Date().toISOString();
+      if (wasZero) payReferral(db, user.id);
+      db.transactions.push({ id: uid('tx'), userId: user.id, type: 'vip_activation', amount: 0, status: 'success', date: new Date().toISOString(), ref: 'VIP-'+Date.now(), meta: { level: r.level } });
+    } else {
+      r.status = 'rejected';
+      r.updatedAt = new Date().toISOString();
+    }
+    await saveDB(db);
+    return send(res, 200, { ok: true, status: r.status });
+  }
+  if (pathname === '/api/admin/payment-accounts' && method === 'GET') {
+    return send(res, 200, { accounts: db.paymentAccounts || [] });
+  }
+  if (pathname === '/api/admin/payment-accounts' && method === 'POST') {
+    const body = await parseBody(req);
+    if (!db.paymentAccounts) db.paymentAccounts = [];
+    const acc = { id: uid('pa'), bankName: body.bankName, accountNumber: body.accountNumber, accountName: body.accountName, active: true };
+    db.paymentAccounts.push(acc);
+    await saveDB(db);
+    return send(res, 200, { account: acc });
+  }
+
+  // ---- SUPPORT CHAT ----
+  if (pathname === '/api/chat/thread' && method === 'GET') {
+    const userId = (url.parse(req.url, true).query || {}).userId;
+    if (!userId) return send(res, 400, { error: 'userId required' });
+    let chat = (db.chats || []).find(c => c.userId === userId);
+    if (!chat) {
+      chat = {
+        id: uid('chat'), userId,
+        userName: (db.users.find(u=>u.id===userId)||{}).name || 'User',
+        userPhone: (db.users.find(u=>u.id===userId)||{}).phone || '',
+        status: 'bot', // bot | waiting_agent | agent
+        messages: [
+          { id: uid('m'), from: 'bot', text: 'Hello! Welcome to Aurora Trades Support. How can I help you today?', time: new Date().toISOString() },
+          { id: uid('m'), from: 'bot', text: 'You can ask about VIP, withdrawals, or account issues. Type your message below.', time: new Date().toISOString() }
+        ],
+        updatedAt: new Date().toISOString()
+      };
+      db.chats.push(chat);
+      await saveDB(db);
+    }
+    return send(res, 200, { chat });
+  }
+  if (pathname === '/api/chat/send' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.id === body.userId);
+    if (!user) return send(res, 404, { error: 'User not found' });
+    let chat = (db.chats || []).find(c => c.userId === user.id);
+    if (!chat) {
+      chat = { id: uid('chat'), userId: user.id, userName: user.name, userPhone: user.phone, status: 'bot', messages: [], updatedAt: new Date().toISOString() };
+      db.chats.push(chat);
+    }
+    const text = String(body.text || '').trim();
+    if (!text) return send(res, 400, { error: 'Empty message' });
+    chat.messages.push({ id: uid('m'), from: 'user', text, time: new Date().toISOString() });
+    chat.updatedAt = new Date().toISOString();
+
+    // Bot auto-replies if still in bot mode
+    if (chat.status === 'bot') {
+      const lower = text.toLowerCase();
+      let reply = null;
+      if (/vip|membership|plan|subscribe|upgrade/.test(lower)) {
+        reply = 'For VIP membership, open the Plans page, choose a plan, and request payment details. An admin will provide the account number.';
+      } else if (/withdraw|payout|cash.?out|money/.test(lower)) {
+        reply = 'Withdrawals require an active VIP. Open Withdraw, enter your details, and submit. Admin reviews pending requests.';
+      } else if (/balance|bonus|earn/.test(lower)) {
+        reply = 'Your balance updates after admin approves daily activity rewards or bonuses. Check History for details.';
+      } else if (/agent|human|person|support|help|complaint/.test(lower)) {
+        chat.status = 'waiting_agent';
+        reply = 'Connecting you to a support agent. Please wait — an admin will reply here shortly.';
+      } else {
+        chat.status = 'waiting_agent';
+        reply = 'Thanks for your message. Let me connect you to an agent for further help.';
+      }
+      chat.messages.push({ id: uid('m'), from: 'bot', text: reply, time: new Date().toISOString() });
+    }
+    await saveDB(db);
+    return send(res, 200, { chat });
+  }
+  if (pathname === '/api/admin/chats' && method === 'GET') {
+    const list = (db.chats || []).slice().sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt));
+    return send(res, 200, { chats: list });
+  }
+  if (pathname === '/api/admin/chat/reply' && method === 'POST') {
+    const body = await parseBody(req);
+    const chat = (db.chats || []).find(c => c.id === body.chatId);
+    if (!chat) return send(res, 404, { error: 'Chat not found' });
+    const text = String(body.text || '').trim();
+    if (!text) return send(res, 400, { error: 'Empty' });
+    chat.status = 'agent';
+    chat.messages.push({ id: uid('m'), from: 'agent', text, time: new Date().toISOString() });
+    chat.updatedAt = new Date().toISOString();
+    await saveDB(db);
+    return send(res, 200, { chat });
   }
 
   if (pathname === '/api/admin/announce' && method === 'POST') {
