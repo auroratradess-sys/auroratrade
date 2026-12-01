@@ -50,6 +50,18 @@ input:focus,select:focus{outline:none;box-shadow:0 0 0 3px rgba(16,27,45,.12);bo
       </form>
       <p class="mt-5 text-center text-sm text-soft">New? <button onclick="showRegister()" class="text-navy font-semibold">Create account</button></p>
     </div>
+    <div id="forgot-card" class="card p-6 hidden">
+      <h2 class="text-lg font-bold text-center mb-2 text-navy">Reset Password</h2>
+      <p class="text-sm text-soft text-center mb-4">Enter phone, OTP from support, and new password</p>
+      <form id="reset-form" class="space-y-3">
+        <input type="tel" id="reset-phone" maxlength="11" placeholder="Phone number" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory" inputmode="numeric"/>
+        <input type="text" id="reset-otp" maxlength="6" placeholder="6-digit OTP" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory" inputmode="numeric"/>
+        <input type="password" id="reset-pass" placeholder="New password (min 6)" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"/>
+        <button type="submit" class="btn w-full py-3.5 rounded-xl font-semibold">Reset Password</button>
+      </form>
+      <p class="mt-4 text-center text-xs text-soft">Request OTP via Support Chat</p>
+      <p class="mt-3 text-center"><button type="button" onclick="showLogin()" class="text-sm text-navy font-semibold">Back to Sign in</button></p>
+    </div>
     <div id="register-card" class="card p-6 hidden">
       <h2 class="text-lg font-bold text-center mb-1 text-navy">Create Account</h2>
       <p class="text-center text-emerald font-medium text-sm mb-5">Welcome bonus ₦750</p>
@@ -115,6 +127,18 @@ document.getElementById('login-form').onsubmit=async e=>{
   catch(err){document.getElementById('login-pass-err').textContent=err.message;document.getElementById('login-pass-err').classList.remove('hidden');}
   btn.disabled=false;btn.textContent='Sign In';
 };
+document.getElementById('reset-form') && (document.getElementById('reset-form').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api('/api/reset-password', { method: 'POST', body: JSON.stringify({
+      phone: document.getElementById('reset-phone').value.trim(),
+      otp: document.getElementById('reset-otp').value.trim(),
+      newPassword: document.getElementById('reset-pass').value
+    })});
+    toast('Password reset. Please sign in');
+    showLogin();
+  } catch (err) { toast(err.message, 'error'); }
+});
 document.getElementById('register-form').onsubmit=async e=>{
   e.preventDefault();
   const name=document.getElementById('reg-name').value.trim(),phone=document.getElementById('reg-phone').value.trim(),pass=document.getElementById('reg-password').value,ref=document.getElementById('reg-ref').value.trim();
@@ -225,14 +249,14 @@ async function tasks(){
   if(u.vipLevel===0){document.getElementById('page-tasks').innerHTML=`<div class="card p-10 text-center"><h3 class="font-semibold mb-2">Locked</h3><button onclick="go('vip')" class="btn px-6 py-3 rounded-xl text-sm">View Plans</button></div>`;return;}
   const v=vip(u.vipLevel),done=(u.tasksToday||0)>=1;
   document.getElementById('page-tasks').innerHTML=`<div class="mb-5"><h1 class="text-xl font-bold text-navy">Daily Activity</h1><p class="text-sm text-soft">VIP ${u.vipLevel} · ${money(v.daily)} after approval</p></div>
-  ${done?`<div class="card p-10 text-center"><h3 class="font-semibold">Done for today</h3><p class="text-soft text-sm mt-2">Reward pending admin approval if just submitted</p></div>`:
-  `<div class="card p-5"><h3 class="font-semibold mb-1">Market Observation</h3><p class="text-sm text-soft mb-3">Watch demo chart 1m 30s. Admin approves reward.</p><span class="demo-badge">DEMO</span>
+  ${done?`<div class="card p-10 text-center"><h3 class="font-semibold">Done for today</h3><p class="text-soft text-sm mt-2">See you tomorrow for the next activity</p></div>`:
+  `<div class="card p-5"><h3 class="font-semibold mb-1">Market Observation</h3><p class="text-sm text-soft mb-3">Watch the market chart 1m 30s. Reward credits when complete.</p>
   <button onclick="startCheckin()" class="btn w-full py-3.5 rounded-xl font-semibold text-sm mt-4">Start Activity</button></div>`}`;
 }
 
 function startCheckin(){const u=currentUser,v=vip(u.vipLevel);if(!v||(u.tasksToday||0)>=1){toast('Already done','error');return;}reward=v.daily;left=TASK_SEC;rewardClaimed=false;chartMode='candle';document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));document.getElementById('page-task').classList.remove('hidden');renderChart();startTimer();}
 function renderChart(){
-  document.getElementById('page-task').innerHTML=`<div class="mb-3 flex justify-between"><button onclick="cancelCheckin()" class="text-sm text-soft">Cancel</button><span class="text-xs text-soft">BTC <span class="demo-badge">DEMO</span></span><span id="tmr-mini" class="text-xs font-medium">1:30</span></div>
+  document.getElementById('page-task').innerHTML=`<div class="mb-3 flex justify-between"><button onclick="cancelCheckin()" class="text-sm text-soft">Cancel</button><span class="text-xs text-soft">BTC </span><span id="tmr-mini" class="text-xs font-medium">1:30</span></div>
   <div class="chart-box p-3 mb-3" style="height:220px"><div class="flex justify-between mb-1 px-1"><p class="text-white font-bold" id="price">$97,420</p><p class="text-xs text-emerald" id="chg">+1.2%</p></div><div id="chart-canvas" class="h-40 flex items-end justify-center"></div></div>
   <div class="flex gap-2 mb-4"><button onclick="setMode('candle')" id="btn-c" class="flex-1 py-2 rounded-xl text-xs font-semibold bg-navy text-white">Candles</button><button onclick="setMode('line')" id="btn-l" class="flex-1 py-2 rounded-xl text-xs font-semibold bg-line text-soft">Line</button></div>
   <div class="card p-5 text-center"><p id="tmr" class="text-3xl font-extrabold text-navy mb-2">1:30</p><div class="w-full bg-line rounded-full h-2 mb-3"><div id="bar" class="bg-emerald h-2 rounded-full" style="width:100%"></div></div><p class="text-sm text-soft" id="timer-msg">Keep screen open</p><p class="text-xs text-emerald mt-1" id="reward-label">${money(reward)} after approval</p></div>`;
@@ -240,11 +264,28 @@ function renderChart(){
 }
 function setMode(m){chartMode=m;drawChart();document.getElementById('btn-c').className=`flex-1 py-2 rounded-xl text-xs font-semibold ${m==='candle'?'bg-navy text-white':'bg-line text-soft'}`;document.getElementById('btn-l').className=`flex-1 py-2 rounded-xl text-xs font-semibold ${m==='line'?'bg-navy text-white':'bg-line text-soft'}`;}
 function drawChart(){const c=document.getElementById('chart-canvas');if(!c)return;
-if(chartMode==='candle'){let h='';for(let i=0;i<28;i++){const body=14+Math.random()*48,wt=6+Math.random()*16,wb=6+Math.random()*16,up=Math.random()>0.42;h+=`<div class="candle ${up?'up':'down'}" style="height:${body}px"><div class="wick" style="top:-${wt}px;height:${wt+body+wb}px"></div></div>`;}c.innerHTML=h;c.className='h-40 flex items-end justify-center';}
-else{let pts=[],p=97400;for(let i=0;i<48;i++){p+=(Math.random()-0.47)*200;pts.push(p);}const mn=Math.min(...pts),mx=Math.max(...pts),rg=mx-mn||1;const path=pts.map((v,i)=>{const x=(i/(pts.length-1))*100,y=100-((v-mn)/rg)*82-10;return(i===0?'M':'L')+x.toFixed(1)+','+y.toFixed(1);}).join(' ');c.innerHTML=`<svg viewBox="0 0 100 100" class="w-full h-full" preserveAspectRatio="none"><path d="${path}" stroke="#26a69a" stroke-width="1.6" fill="none"/></svg>`;c.className='h-40';}
-const pe=document.getElementById('price'),ce=document.getElementById('chg');if(pe)pe.textContent='$'+(96800+Math.random()*1200).toFixed(0);if(ce){const p=((Math.random()*2.5)-0.6).toFixed(2);ce.textContent=(p>=0?'+':'')+p+'%';ce.className='text-xs '+(p>=0?'text-emerald':'text-danger');}}
+if(chartMode==='candle'){
+  let html='';
+  for(let i=0;i<42;i++){
+    const body=8+Math.random()*52,wt=3+Math.random()*14,wb=3+Math.random()*14,up=Math.random()>0.48;
+    html+=`<div class="candle ${up?'up':'down'}" style="height:${body}px"><div class="wick" style="top:-${wt}px;height:${wt+body+wb}px"></div></div>`;
+  }
+  c.innerHTML=html;c.className='h-44 flex items-end justify-center gap-px px-1';
+} else {
+  let pts=[],p=97420;
+  for(let i=0;i<64;i++){p+=(Math.random()-0.49)*280;pts.push(p);}
+  const mn=Math.min(...pts),mx=Math.max(...pts),rg=mx-mn||1;
+  const path=pts.map((v,i)=>{const x=(i/(pts.length-1))*100,y=100-((v-mn)/rg)*78-12;return(i===0?'M':'L')+x.toFixed(2)+','+y.toFixed(2);}).join(' ');
+  c.innerHTML=`<svg viewBox="0 0 100 100" class="w-full h-full" preserveAspectRatio="none"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#26a69a" stop-opacity=".35"/><stop offset="100%" stop-color="#26a69a" stop-opacity="0"/></linearGradient></defs><path d="${path} L100,100 L0,100 Z" fill="url(#cg)"/><path d="${path}" stroke="#26a69a" stroke-width="1.4" fill="none" stroke-linejoin="round"/></svg>`;
+  c.className='h-44';
+}
+const pe=document.getElementById('price'),ce=document.getElementById('chg');
+if(pe){const px=96200+Math.random()*1800;pe.textContent='$'+px.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+if(ce){const p=((Math.random()*3.2)-1.1).toFixed(2);ce.textContent=(p>=0?'+':'')+p+'%';ce.className='text-xs font-semibold '+(p>=0?'text-emerald':'text-danger');}
+}
+
 function startTimer(){const total=TASK_SEC;timer=setInterval(()=>{left--;const t=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');const el=document.getElementById('tmr'),mini=document.getElementById('tmr-mini'),bar=document.getElementById('bar');if(el)el.textContent=t;if(mini)mini.textContent=t;if(bar)bar.style.width=((left/total)*100)+'%';if(left%2===0)drawChart();if(left<=0){clearInterval(timer);timer=null;onTimerEnd();}},1000);}
-async function onTimerEnd(){if(rewardClaimed)return;rewardClaimed=true;try{const data=await api('/api/checkin',{method:'POST',body:JSON.stringify({userId:currentUser.id})});currentUser=data.user;saveSess(currentUser);const msg=document.getElementById('timer-msg'),label=document.getElementById('reward-label'),tmr=document.getElementById('tmr');if(msg)msg.textContent='Submitted for admin approval';if(label)label.textContent=money(reward)+' pending';if(tmr)tmr.textContent='Done';toast('Submitted for approval','info');}catch(e){toast(e.message,'error');}}
+async function onTimerEnd(){if(rewardClaimed)return;rewardClaimed=true;try{const data=await api('/api/checkin',{method:'POST',body:JSON.stringify({userId:currentUser.id})});currentUser=data.user;saveSess(currentUser);const msg=document.getElementById('timer-msg'),label=document.getElementById('reward-label'),tmr=document.getElementById('tmr');if(msg)msg.textContent='Reward credited to your balance';if(label)label.textContent='+'+money(data.reward||reward)+' received';if(tmr)tmr.textContent='Done';toast('Reward credited!');}catch(e){toast(e.message,'error');}}
 function cancelCheckin(){if(timer){clearInterval(timer);timer=null;}go('tasks');}
 
 async function withdraw(){
@@ -268,6 +309,27 @@ async function withdraw(){
   };
 }
 
+
+function openWdDetail(id, amount, provider, account, name, status, date, reason){
+  const wrap = document.createElement('div');
+  wrap.id = 'wd-modal';
+  wrap.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4';
+  wrap.onclick = (e) => { if (e.target === wrap) wrap.remove(); };
+  wrap.innerHTML = `<div class="card w-full max-w-md p-5 bg-white rounded-2xl">
+      <div class="flex justify-between mb-4"><h3 class="font-bold text-navy">Withdrawal Details</h3>
+      <button onclick="document.getElementById('wd-modal').remove()" class="text-soft text-sm">Close</button></div>
+      <p class="text-3xl font-extrabold text-navy mb-1">${money(amount)}</p>
+      <span class="text-xs px-2 py-1 rounded-full status-${status}">${status}</span>
+      <div class="mt-4 space-y-3 text-sm border-t border-line pt-4">
+        <div class="flex justify-between"><span class="text-soft">Provider</span><span class="font-semibold">${provider}</span></div>
+        <div class="flex justify-between"><span class="text-soft">Account</span><span class="font-semibold">${account}</span></div>
+        <div class="flex justify-between"><span class="text-soft">Name</span><span class="font-semibold">${name||'-'}</span></div>
+        <div class="flex justify-between"><span class="text-soft">Date</span><span class="font-semibold">${fdate(date)}</span></div>
+        ${reason ? '<div class="bg-red-50 text-danger text-xs p-3 rounded-xl mt-2"><b>Rejection reason:</b> '+reason+'</div>' : ''}
+      </div></div>`;
+  document.body.appendChild(wrap);
+}
+
 async function history(){
   const u=currentUser;let txs=[],wds=[];
   try{const d=await api('/api/transactions/'+u.id);txs=d.transactions||[];}catch(e){}
@@ -276,7 +338,7 @@ async function history(){
   document.getElementById('page-history').innerHTML=`<div class="mb-5"><h1 class="text-xl font-bold text-navy">History</h1></div>
   <div class="flex gap-2 mb-4"><button onclick="showHist('r')" id="tab-r" class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-navy text-white">Rewards</button><button onclick="showHist('w')" id="tab-w" class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-line text-soft">Withdrawals</button></div>
   <div id="hist-r" class="card p-5">${rewards.length===0?'<p class="text-center text-soft py-8 text-sm">None</p>':rewards.map(t=>`<div class="flex justify-between py-3 border-b border-line last:border-0"><div><p class="text-sm capitalize">${t.type.replace(/_/g,' ')}</p><p class="text-xs text-soft">${fdate(t.date)}</p></div><p class="text-sm font-semibold text-emerald">+${money(t.amount)}</p></div>`).join('')}</div>
-  <div id="hist-w" class="card p-5 hidden">${wds.length===0?'<p class="text-center text-soft py-8 text-sm">None</p>':wds.map(w=>`<div class="flex justify-between py-3 border-b border-line last:border-0"><div><p class="text-sm">${money(w.amount)} → ${w.provider}</p><p class="text-xs text-soft">${fdate(w.date)}</p></div><span class="text-xs status-${w.status} px-2 py-1 rounded-full">${w.status}</span></div>`).join('')}</div>`;
+  <div id="hist-w" class="card p-5 hidden">${wds.length===0?'<p class="text-center text-soft py-8 text-sm">None</p>':wds.map(w=>`<button type="button" class="w-full flex justify-between py-3 border-b border-line last:border-0 text-left" onclick="openWdDetail('${w.id}',${w.amount},'${String(w.provider).replace(/'/g,'')}','${String(w.account).replace(/'/g,'')}','${String(w.name||'').replace(/'/g,'')}','${w.status}','${w.date}','${String(w.rejectReason||'').replace(/'/g,'')}')"><div><p class="text-sm font-medium">${money(w.amount)} → ${w.provider}</p><p class="text-xs text-soft">${fdate(w.date)}</p></div><span class="text-xs status-${w.status} px-2 py-1 rounded-full h-fit">${w.status}</span></button>`).join('')}</div>`;
 }
 function showHist(t){document.getElementById('hist-r').classList.toggle('hidden',t!=='r');document.getElementById('hist-w').classList.toggle('hidden',t!=='w');document.getElementById('tab-r').className=`flex-1 py-2.5 rounded-xl text-sm font-semibold ${t==='r'?'bg-navy text-white':'bg-line text-soft'}`;document.getElementById('tab-w').className=`flex-1 py-2.5 rounded-xl text-sm font-semibold ${t==='w'?'bg-navy text-white':'bg-line text-soft'}`;}
 

@@ -40,7 +40,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#C6A66B}
   </header>
   <main class="p-4 md:p-8 max-w-5xl mx-auto space-y-6">
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="stats"></div>
-    <div class="card p-5"><h2 class="font-bold text-lg text-white mb-3">Pending Activity Approvals</h2><div id="task-pending"></div></div>
+    <div class="card p-5"><h2 class="font-bold text-lg text-white mb-3">Recent Activities (auto-credited)</h2><div id="task-pending"></div></div>
     <div class="card p-5">
       <h2 class="font-bold text-lg text-white mb-3">Quick VIP Upgrade</h2>
       <p class="text-sm text-soft mb-3">Pays ₦850 referral if first VIP</p>
@@ -68,6 +68,25 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#C6A66B}
           <button onclick="sendAgentReply()" class="btn px-4 py-2 rounded-xl text-sm">Send</button>
         </div>
       </div>
+    </div>
+
+    
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">Password OTP</h2>
+      <p class="text-sm text-soft mb-3">Generate OTP for user password reset (valid 15 min). Share OTP with user via chat/WhatsApp.</p>
+      <div class="flex flex-col sm:flex-row gap-3">
+        <input type="tel" id="otp-phone" maxlength="11" placeholder="User phone" class="flex-1 px-4 py-3"/>
+        <button onclick="sendOtp()" class="btn px-6 py-3 rounded-xl">Generate OTP</button>
+      </div>
+      <p id="otp-msg" class="text-sm mt-2 hidden"></p>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">Remove VIP</h2>
+      <div class="flex flex-col sm:flex-row gap-3">
+        <input type="tel" id="rm-vip-phone" maxlength="11" placeholder="User phone" class="flex-1 px-4 py-3"/>
+        <button onclick="removeVip()" class="px-6 py-3 rounded-xl bg-danger text-white font-semibold">Remove VIP</button>
+      </div>
+      <p id="rm-vip-msg" class="text-sm mt-2 hidden"></p>
     </div>
 
     <div class="card p-5">
@@ -177,7 +196,33 @@ async function quickUpgrade(){
   }catch(e){msg.textContent=e.message;msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');}
 }
 async function setVip(phone,level){try{await api('/api/admin/set-vip',{method:'POST',body:JSON.stringify({phone,level:parseInt(level)})});toast('VIP updated');render();}catch(e){toast(e.message,'error');}}
-async function actWd(id,action){try{await api('/api/admin/withdrawal-action',{method:'POST',body:JSON.stringify({id,action})});toast(action);render();}catch(e){toast(e.message,'error');}}
+async function actWd(id,action){
+  let reason='';
+  if(action==='reject'){
+    reason=prompt('Reason for rejection (user will see this):')||'Rejected by admin';
+  }
+  try{await api('/api/admin/withdrawal-action',{method:'POST',body:JSON.stringify({id,action,reason})});toast(action);render();}catch(e){toast(e.message,'error');}
+}
+async function sendOtp(){
+  const phone=document.getElementById('otp-phone').value.trim();
+  const msg=document.getElementById('otp-msg');
+  try{
+    const d=await api('/api/admin/send-otp',{method:'POST',body:JSON.stringify({phone})});
+    msg.textContent='OTP for '+d.name+': '+d.otp+' (valid 15 min) — share with user';
+    msg.className='text-sm mt-2 text-emerald font-semibold';msg.classList.remove('hidden');
+    toast('OTP generated');
+  }catch(e){msg.textContent=e.message;msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');}
+}
+async function removeVip(){
+  const phone=document.getElementById('rm-vip-phone').value.trim();
+  const msg=document.getElementById('rm-vip-msg');
+  if(!confirm('Remove VIP from '+phone+'?'))return;
+  try{
+    const d=await api('/api/admin/remove-vip',{method:'POST',body:JSON.stringify({phone})});
+    msg.textContent='VIP removed from '+d.name;msg.className='text-sm mt-2 text-emerald';msg.classList.remove('hidden');
+    toast('VIP removed');render();
+  }catch(e){msg.textContent=e.message;msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');}
+}
 async function toggleStatus(userId){try{const d=await api('/api/admin/toggle-status',{method:'POST',body:JSON.stringify({userId})});toast(d.status);render();}catch(e){toast(e.message,'error');}}
 
 

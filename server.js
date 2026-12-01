@@ -229,11 +229,15 @@ async function handleAPI(req, res, pathname) {
     user.tasksToday = 1;
     user.lastTaskDate = today();
     user.completedTasks = (user.completedTasks || 0) + 1;
+    user.balance += reward;
+    user.totalEarnings = (user.totalEarnings || 0) + reward;
+    user.todayEarnings = (user.todayEarnings || 0) + reward;
     if (!db.completedTasks) db.completedTasks = [];
-    const task = { id: uid('ct'), userId: user.id, userName: user.name, userPhone: user.phone, reward, vipLevel: user.vipLevel, date: new Date().toISOString(), status: 'pending_approval' };
+    const task = { id: uid('ct'), userId: user.id, userName: user.name, userPhone: user.phone, reward, vipLevel: user.vipLevel, date: new Date().toISOString(), status: 'approved' };
     db.completedTasks.push(task);
+    db.transactions.push({ id: uid('tx'), userId: user.id, type: 'task_reward', amount: reward, status: 'success', date: new Date().toISOString(), ref: 'RW-' + Date.now() });
     await saveDB(db);
-    return send(res, 200, { user: safeUser(user), task });
+    return send(res, 200, { user: safeUser(user), task, reward });
   }
 
   if (pathname === '/api/withdraw' && method === 'POST') {
@@ -347,14 +351,17 @@ async function handleAPI(req, res, pathname) {
     const w = db.withdrawals.find(x => x.id === body.id);
     if (!w || w.status !== 'pending') return send(res, 400, { error: 'Not found or already processed' });
     const tx = db.transactions.find(t => t.meta && t.meta.withdrawalId === body.id);
-    if (body.action === 'approve') { w.status = 'completed'; if (tx) tx.status = 'success'; }
+    if (body.action === 'approve') { w.status = 'completed'; if (tx) tx.status = 'success'; w.processedAt = new Date().toISOString(); }
     else {
       w.status = 'rejected'; if (tx) tx.status = 'rejected';
+      w.rejectReason = body.reason || 'Rejected by admin';
+      w.processedAt = new Date().toISOString();
+      if (tx) tx.meta = Object.assign({}, tx.meta || {}, { rejectReason: w.rejectReason });
       const user = db.users.find(u => u.id === w.userId);
       if (user) user.balance += w.amount;
     }
     await saveDB(db);
-    return send(res, 200, { ok: true });
+    return send(res, 200, { ok: true, withdrawal: w });
   }
   if (pathname === '/api/admin/toggle-status' && method === 'POST') {
     const body = await parseBody(req);
@@ -538,6 +545,12 @@ async function handleAPI(req, res, pathname) {
     return send(res, 200, { chat });
   }
   if (pathname === '/api/admin/chats' && method === 'GET') {
+
+    // purge chats older than 24h
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    db.chats = (db.chats || []).filter(c => new Date(c.updatedAt || 0).getTime() > dayAgo);
+
+    await saveDB(db);
     const list = (db.chats || []).slice().sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt));
     return send(res, 200, { chats: list });
   }
@@ -552,6 +565,51 @@ async function handleAPI(req, res, pathname) {
     chat.updatedAt = new Date().toISOString();
     await saveDB(db);
     return send(res, 200, { chat });
+  }
+
+
+  if (pathname === '/api/admin/send-otp' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.phone === body.phone && u.role === 'user');
+    if (!user) return send(res, 404, { error: 'User not found' });
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    user.resetOtp = hash(otp);
+    user.resetOtpExpiry = Date.now() + 15 * 60 * 1000; // 15 min
+    await saveDB(db);
+    // Admin sees OTP once (shown in response) - for manual delivery via chat/WhatsApp
+    return send(res, 200, { ok: true, phone: user.phone, name: user.name, otp, expiresIn: '15 minutes' });
+  }
+  if (pathname === '/api/reset-password' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.phone === body.phone);
+    if (!user) return send(res, 404, { error: 'User not found' });
+    if (!user.resetOtp || !user.resetOtpExpiry || Date.now() > user.resetOtpExpiry)
+      return send(res, 400, { error: 'OTP expired or not requested. Contact support.' });
+    if (user.resetOtp !== hash(String(body.otp || '')))
+      return send(res, 400, { error: 'Invalid OTP' });
+    if (!body.newPassword || String(body.newPassword).length < 6)
+      return send(res, 400, { error: 'Password min 6 characters' });
+    user.password = hash(body.newPassword);
+    user.resetOtp = null;
+    user.resetOtpExpiry = null;
+    await saveDB(db);
+    return send(res, 200, { ok: true });
+  }
+  if (pathname === '/api/admin/remove-vip' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.phone === body.phone && u.role === 'user');
+    if (!user) return send(res, 404, { error: 'User not found' });
+    user.vipLevel = 0;
+    await saveDB(db);
+    return send(res, 200, { ok: true, name: user.name });
+  }
+  if (pathname === '/api/admin/delete-user' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.id === body.userId && u.role === 'user');
+    if (!user) return send(res, 404, { error: 'User not found' });
+    db.users = db.users.filter(u => u.id !== user.id);
+    await saveDB(db);
+    return send(res, 200, { ok: true });
   }
 
   if (pathname === '/api/admin/announce' && method === 'POST') {
