@@ -163,7 +163,7 @@ function saveSess(u){localStorage.setItem(SESSION,JSON.stringify({userId:u.id}))
 function clearSess(){localStorage.removeItem(SESSION);currentUser=null;}
 function getSess(){try{return JSON.parse(localStorage.getItem(SESSION));}catch{return null;}}
 
-function showLogin(){document.getElementById('login-card').classList.remove('hidden');document.getElementById('register-card').classList.add('hidden');}
+function showLogin(){document.getElementById('login-card').classList.remove('hidden');document.getElementById('register-card').classList.add('hidden');const fc=document.getElementById('forgot-card');if(fc)fc.classList.add('hidden');}
 
 let regGender='', faceData=null, skipFace=false;
 function setGender(g){
@@ -247,7 +247,7 @@ function showTutorial(){
   document.body.appendChild(t);
 }
 
-function showRegister(){document.getElementById('login-card').classList.add('hidden');document.getElementById('register-card').classList.remove('hidden');}
+function showRegister(){document.getElementById('login-card').classList.add('hidden');const fc=document.getElementById('forgot-card');if(fc)fc.classList.add('hidden');document.getElementById('register-card').classList.remove('hidden');document.querySelectorAll('.reg-step').forEach(el=>el.classList.add('hidden'));const s1=document.getElementById('reg-step-1');if(s1)s1.classList.remove('hidden');}
 
 document.getElementById('login-form').onsubmit=async e=>{
   e.preventDefault();
@@ -271,19 +271,10 @@ document.getElementById('reset-form') && (document.getElementById('reset-form').
     showLogin();
   } catch (err) { toast(err.message, 'error'); }
 });
-document.getElementById('register-form').onsubmit=async e=>{
-  e.preventDefault();
-  const name=document.getElementById('reg-name').value.trim(),phone=document.getElementById('reg-phone').value.trim(),pass=document.getElementById('reg-password').value,ref=document.getElementById('reg-ref').value.trim();
-  ['reg-name-err','reg-phone-err','reg-pass-err'].forEach(id=>document.getElementById(id).classList.add('hidden'));
-  if(name.length<2){document.getElementById('reg-name-err').textContent='Enter name';document.getElementById('reg-name-err').classList.remove('hidden');return;}
-  if(!/^\d{11}$/.test(phone)){document.getElementById('reg-phone-err').textContent='11-digit phone';document.getElementById('reg-phone-err').classList.remove('hidden');return;}
-  if(pass.length<6){document.getElementById('reg-pass-err').textContent='Min 6 chars';document.getElementById('reg-pass-err').classList.remove('hidden');return;}
-  try{const data=await api('/api/register',{method:'POST',body:JSON.stringify({name,phone,password:pass,referralCode:ref})});saveSess(data.user);toast('Account created. ₦750 credited.');enter();}
-  catch(err){document.getElementById('reg-phone-err').textContent=err.message;document.getElementById('reg-phone-err').classList.remove('hidden');}
-};
+/* register-form removed — use finishRegister() wizard */
 
 function logout(){clearSess();document.getElementById('app').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');showLogin();}
-function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('app').classList.remove('hidden');if(currentUser)document.getElementById('top-avatar').textContent=currentUser.name[0].toUpperCase();go('home');refreshNotifBadge();setInterval(()=>{if(currentUser){refreshNotifBadge();api('/api/touch',{method:'POST',body:JSON.stringify({userId:currentUser.id})}).catch(()=>{});},60000);}
+function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('app').classList.remove('hidden');if(currentUser)document.getElementById('top-avatar').textContent=currentUser.name[0].toUpperCase();go('home');refreshNotifBadge();setInterval(()=>{if(currentUser){refreshNotifBadge();api('/api/touch',{method:'POST',body:JSON.stringify({userId:currentUser.id})}).catch(()=>{});}},60000);}
 async function refreshUser(){if(!currentUser)return;try{const d=await api('/api/user/'+currentUser.id);currentUser=d.user;saveSess(currentUser);}catch(e){}}
 
 function go(p){if(timer&&p!=='task'){clearInterval(timer);timer=null;}document.getElementById('notif-panel').classList.add('hidden');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));const el=document.getElementById('page-'+p);if(el){el.classList.remove('hidden');el.classList.add('fade');}document.querySelectorAll('.nav-item').forEach(n=>{n.classList.remove('active');if(n.dataset.p===p)n.classList.add('active');});

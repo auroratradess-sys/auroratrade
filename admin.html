@@ -194,7 +194,10 @@ async function render(){
         <option value="2" ${u.vipLevel===2?'selected':''}>2</option><option value="3" ${u.vipLevel===3?'selected':''}>3</option>
         <option value="4" ${u.vipLevel===4?'selected':''}>4</option></select></td>
       <td class="pr-3 text-gold font-semibold">${money(u.balance)}</td>
-      <td><button onclick="toggleStatus('${u.id}')" class="text-xs ${u.status==='active'?'text-danger':'text-emerald'}">${u.status==='active'?'Suspend':'Activate'}</button></td></tr>`).join('');
+      <td class="space-x-2 whitespace-nowrap">
+      <button onclick="toggleStatus('${u.id}')" class="text-xs ${u.status==='active'?'text-danger':'text-emerald'}">${u.status==='active'?'Suspend':'Activate'}</button>
+      <button onclick="deleteUserRow('${u.phone}')" class="text-xs text-danger font-semibold">Delete</button>
+    </td></tr>`).join('');
 
     const refs=refsData.referrals||[];
     document.getElementById('ref-list').innerHTML=refs.length===0?'<p class="text-soft text-sm text-center py-4">None</p>':refs.map(r=>`
@@ -259,6 +262,11 @@ async function notifyOne(){
   try{const d=await api('/api/admin/notify-user',{method:'POST',body:JSON.stringify({phone,title,body})});
   msg.textContent='Sent to '+d.name;msg.className='text-sm mt-2 text-emerald';msg.classList.remove('hidden');}
   catch(e){msg.textContent=e.message;msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');}
+}
+async function deleteUserRow(phone){
+  if(!confirm('Delete account '+phone+' and all their data?'))return;
+  const block=confirm('Also block this number forever?');
+  try{await api('/api/admin/delete-user',{method:'POST',body:JSON.stringify({phone,block})});toast('Deleted');render();}catch(e){toast(e.message,'error');}
 }
 async function deleteUser(){
   const phone=document.getElementById('del-phone').value.trim();

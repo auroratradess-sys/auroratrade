@@ -627,16 +627,7 @@ async function handleAPI(req, res, pathname) {
     await saveDB(db);
     return send(res, 200, { ok: true, name: user.name });
   }
-  if (pathname === '/api/admin/delete-user' && method === 'POST') {
-    const body = await parseBody(req);
-    const user = db.users.find(u => u.id === body.userId && u.role === 'user');
-    if (!user) return send(res, 404, { error: 'User not found' });
-    db.users = db.users.filter(u => u.id !== user.id);
-    await saveDB(db);
-    return send(res, 200, { ok: true });
-  }
-
-
+  
   if (pathname === '/api/notifications' && method === 'GET') {
     const userId = (url.parse(req.url, true).query || {}).userId;
     const list = (db.notifications || []).filter(n => n.userId === userId).sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0, 50);
@@ -684,15 +675,28 @@ async function handleAPI(req, res, pathname) {
     await saveDB(db);
     return send(res, 200, { ok: true });
   }
+  
+
   if (pathname === '/api/admin/delete-user' && method === 'POST') {
     const body = await parseBody(req);
     const user = db.users.find(u => u.id === body.userId || u.phone === body.phone);
     if (!user || user.role === 'admin') return send(res, 404, { error: 'User not found' });
-    const block = !!body.block;
-    if (block && !db.blockedPhones.includes(user.phone)) db.blockedPhones.push(user.phone);
-    db.users = db.users.filter(u => u.id !== user.id);
+    const uid_del = user.id;
+    const phone = user.phone;
+    if (body.block && !(db.blockedPhones || []).includes(phone)) {
+      if (!db.blockedPhones) db.blockedPhones = [];
+      db.blockedPhones.push(phone);
+    }
+    db.users = db.users.filter(u => u.id !== uid_del);
+    db.transactions = (db.transactions || []).filter(t => t.userId !== uid_del);
+    db.withdrawals = (db.withdrawals || []).filter(w => w.userId !== uid_del);
+    db.completedTasks = (db.completedTasks || []).filter(t => t.userId !== uid_del);
+    db.notifications = (db.notifications || []).filter(n => n.userId !== uid_del);
+    db.chats = (db.chats || []).filter(c => c.userId !== uid_del);
+    db.vipRequests = (db.vipRequests || []).filter(r => r.userId !== uid_del);
+    db.referrals = (db.referrals || []).filter(r => r.referrerId !== uid_del && r.referredId !== uid_del);
     await saveDB(db);
-    return send(res, 200, { ok: true, blocked: block });
+    return send(res, 200, { ok: true, blocked: !!body.block, phone });
   }
 
   if (pathname === '/api/admin/announce' && method === 'POST') {
