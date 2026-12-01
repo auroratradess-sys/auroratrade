@@ -149,7 +149,7 @@ input:focus,select:focus{outline:none;box-shadow:0 0 0 3px rgba(16,27,45,.12);bo
   </nav>
 </div>
 <script>
-const API='', SESSION='aurora_live_sess', WHATSAPP='2348162314640', SUPPORT_EMAIL='auroratradess@gmail.com', TASK_SEC=60, REF_REWARD=850;
+const API='', SESSION='aurora_live_sess', WHATSAPP='', SUPPORT_EMAIL='auroratradess@gmail.com', TASK_SEC=60, REF_REWARD=850;
 const ASSETS=[{id:'btc',name:'Bitcoin',pair:'BTC/USDT',sym:'₿'},{id:'eth',name:'Ethereum',pair:'ETH/USDT',sym:'Ξ'},{id:'sol',name:'Solana',pair:'SOL/USDT',sym:'S'},{id:'bnb',name:'BNB',pair:'BNB/USDT',sym:'B'}];
 const VIP=[{level:1,price:6500,daily:932,name:'VIP 1'},{level:2,price:8500,daily:1800,name:'VIP 2'},{level:3,price:12000,daily:2500,name:'VIP 3'},{level:4,price:15000,daily:3200,name:'VIP 4'}];
 let currentUser=null, timer=null, left=TASK_SEC, reward=0, chartMode='candle', rewardClaimed=false;
@@ -309,7 +309,7 @@ function vipPage(){
   <div class="card p-4 text-center bg-ivory mt-2">
     <p class="text-sm">Support chat is available in-app</p>
     <button onclick="go('support')" class="text-navy font-semibold text-sm mt-1">Open Support →</button>
-    <p class="text-xs text-soft mt-2">Email: auroratradess@gmail.com · WhatsApp 0816 231 4640</p>
+    <p class="text-xs text-soft mt-2">Email: auroratradess@gmail.com  </p>
   </div>`;
   loadVipRequest();
 }
@@ -479,21 +479,62 @@ async function referrals(){
 }
 
 
+
 async function supportPage(){
   document.getElementById('page-support').innerHTML=`
     <div class="mb-4"><h1 class="text-xl font-bold text-navy">Support</h1>
-    <p class="text-sm text-soft">Chat with Aurora care team</p></div>
-    <div class="card p-0 overflow-hidden flex flex-col" style="height:60vh">
+    <p class="text-sm text-soft">In-app chat · Regional WhatsApp on request</p></div>
+    <div id="wa-assist-box" class="mb-4"></div>
+    <div class="card p-0 overflow-hidden flex flex-col mb-4" style="height:50vh">
       <div id="support-msgs" class="flex-1 overflow-y-auto p-4 space-y-2 bg-ivory"></div>
       <div class="p-3 border-t border-line flex gap-2 bg-white">
         <input id="support-input" class="flex-1 px-4 py-2.5 rounded-xl border border-line bg-ivory text-sm" placeholder="Type a message..."/>
         <button onclick="sendSupportMsg()" class="btn px-4 py-2.5 rounded-xl text-sm font-semibold">Send</button>
       </div>
     </div>
-    <p class="text-xs text-soft text-center mt-3">Email: auroratradess@gmail.com · WhatsApp 0816 231 4640</p>`;
+    <div class="card p-4">
+      <p class="text-sm font-semibold text-navy mb-1">Need WhatsApp?</p>
+      <p class="text-xs text-soft mb-3">Request a regional assistant. Admin will assign a number for your session.</p>
+      <button onclick="requestWa()" class="btn w-full py-3 rounded-xl text-sm font-semibold">Request WhatsApp assist</button>
+    </div>
+    <p class="text-xs text-soft text-center mt-3">Email support: auroratradess@gmail.com</p>`;
   await refreshChat();
+  await loadWaAssist();
   setInterval(refreshChat, 6000);
+  setInterval(loadWaAssist, 8000);
 }
+async function loadWaAssist(){
+  if(!currentUser)return;
+  const box=document.getElementById('wa-assist-box');
+  if(!box)return;
+  try{
+    const d=await api('/api/wa/request/'+currentUser.id);
+    const r=(d.requests||[]).find(x=>x.status==='pending'||x.status==='assigned');
+    if(!r){box.innerHTML='';return;}
+    if(r.status==='pending'){
+      box.innerHTML=`<div class="card p-4 border border-gold bg-gold-soft text-center">
+        <p class="font-semibold text-navy text-sm">WhatsApp request sent</p>
+        <p class="text-xs text-soft mt-1">Waiting for admin to assign your regional assistant…</p></div>`;
+    } else if(r.status==='assigned'&&r.waNumber){
+      const num=r.waNumber.replace(/\D/g,'');
+      box.innerHTML=`<div class="card p-4 border-2 border-emerald">
+        <p class="text-xs text-soft uppercase">Your support assistant</p>
+        <p class="font-bold text-navy">${r.agentLabel||'Support Agent'}</p>
+        <p class="text-lg font-extrabold tracking-wide text-navy my-1">${r.waNumber}</p>
+        <a href="https://wa.me/${num}" target="_blank" class="btn-emerald inline-block mt-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white">Open WhatsApp</a>
+        <p class="text-[10px] text-soft mt-2">Assigned for your current support session</p></div>`;
+    }
+  }catch(e){}
+}
+async function requestWa(){
+  if(!currentUser)return;
+  try{
+    await api('/api/wa/request',{method:'POST',body:JSON.stringify({userId:currentUser.id,region:currentUser.region||'NG'})});
+    toast('Request sent to support');
+    loadWaAssist();
+  }catch(e){toast(e.message,'error');}
+}
+
 async function refreshChat(){
   if(!currentUser)return;
   const box=document.getElementById('support-msgs');
@@ -512,13 +553,11 @@ async function refreshChat(){
 }
 async function sendSupportMsg(){
   const input=document.getElementById('support-input');
-  const text=input.value.trim();
+  const text=(input&&input.value||'').trim();
   if(!text)return;
   input.value='';
   try{await api('/api/chat/send',{method:'POST',body:JSON.stringify({userId:currentUser.id,text})});await refreshChat();}catch(e){toast(e.message,'error');}
 }
-
-
 function settingsPage(){
   const u=currentUser;
   document.getElementById('page-settings').innerHTML=`
@@ -537,7 +576,7 @@ function settingsPage(){
   <div class="card p-5 mb-3"><button onclick="go('support')" class="w-full text-left text-sm font-medium text-navy">Support Chat →</button></div>
     <div class="card p-5 mb-3 text-sm text-soft">
       <p>Email: auroratradess@gmail.com</p>
-      <p class="mt-1">WhatsApp: 0816 231 4640</p>
+      <p class="mt-1">WhatsApp: </p>
     </div>`;
   document.getElementById('set-pass').onsubmit=async e=>{
     e.preventDefault();
@@ -562,7 +601,7 @@ function aboutPage(){
     </div>
     <div class="card p-5 text-sm text-soft">
       <p>Support: auroratradess@gmail.com</p>
-      <p class="mt-1">WhatsApp: 0816 231 4640</p>
+      <p class="mt-1">WhatsApp: </p>
     </div>`;
 }
 
@@ -580,7 +619,7 @@ function profile(){
   <div class="card p-5 mb-3"><button onclick="go('withdraw')" class="w-full text-left text-sm font-medium">Withdraw →</button></div>
   <div class="card p-5 mb-4">
   <h3 class="font-semibold text-sm text-navy mb-2">Customer Support</h3>
-  <a href="https://wa.me/${WHATSAPP}" class="text-navy font-medium text-sm block">WhatsApp · 0816 231 4640</a>
+  <a href="#" class="text-navy font-medium text-sm block">WhatsApp · </a>
   <a href="mailto:auroratradess@gmail.com" class="text-navy font-medium text-sm block mt-2">Email · auroratradess@gmail.com</a>
   <p class="text-xs text-soft mt-2">For complaints and account help</p>
 </div>

@@ -142,6 +142,8 @@ function normalizeDB(db) {
   if (!db.blockedPhones) db.blockedPhones = [];
   if (!db.notifications) db.notifications = [];
   if (!db.adminAlerts) db.adminAlerts = [];
+  if (!db.pushSubs) db.pushSubs = [];
+  if (!db.waRequests) db.waRequests = [];
   return db;
 }
 function pushNotif(db, userId, title, body, type) {
@@ -150,6 +152,47 @@ function pushNotif(db, userId, title, body, type) {
 function pushAdminAlert(db, title, body, type) {
   db.adminAlerts.push({ id: uid('aa'), title, body, type: type || 'info', read: false, date: new Date().toISOString() });
   if (db.adminAlerts.length > 100) db.adminAlerts = db.adminAlerts.slice(-100);
+  // fire-and-forget web push
+  setTimeout(() => sendWebPush(db, title, body).catch(() => {}), 0);
+}
+let webpush = null;
+let vapidPublic = process.env.VAPID_PUBLIC || '';
+let vapidPrivate = process.env.VAPID_PRIVATE || '';
+try {
+  webpush = require('web-push');
+  if (!vapidPublic || !vapidPrivate) {
+    const fs = require('fs');
+    const vp = path.join(__dirname, 'vapid.json');
+    if (fs.existsSync(vp)) {
+      const k = JSON.parse(fs.readFileSync(vp, 'utf8'));
+      vapidPublic = k.publicKey; vapidPrivate = k.privateKey;
+    } else {
+      const k = webpush.generateVAPIDKeys();
+      vapidPublic = k.publicKey; vapidPrivate = k.privateKey;
+      try { fs.writeFileSync(vp, JSON.stringify(k)); } catch (e) {}
+    }
+  }
+  webpush.setVapidDetails('mailto:auroratradess@gmail.com', vapidPublic, vapidPrivate);
+  console.log('Web Push ready');
+} catch (e) {
+  console.log('Web Push not available:', e.message);
+}
+async function sendWebPush(db, title, body) {
+  if (!webpush || !(db.pushSubs || []).length) return;
+  const payload = JSON.stringify({ title: title || 'Aurora Admin', body: body || '', url: '/admin.html' });
+  const alive = [];
+  for (const sub of db.pushSubs) {
+    try {
+      await webpush.sendNotification(sub, payload);
+      alive.push(sub);
+    } catch (e) {
+      if (e.statusCode !== 410 && e.statusCode !== 404) alive.push(sub);
+    }
+  }
+  if (alive.length !== db.pushSubs.length) {
+    db.pushSubs = alive;
+    await saveDB(db);
+  }
 }
 
 function payReferral(db, userId) {
@@ -695,8 +738,71 @@ async function handleAPI(req, res, pathname) {
     db.chats = (db.chats || []).filter(c => c.userId !== uid_del);
     db.vipRequests = (db.vipRequests || []).filter(r => r.userId !== uid_del);
     db.referrals = (db.referrals || []).filter(r => r.referrerId !== uid_del && r.referredId !== uid_del);
+    db.waRequests = (db.waRequests || []).filter(r => r.userId !== uid_del);
     await saveDB(db);
     return send(res, 200, { ok: true, blocked: !!body.block, phone });
+  }
+
+
+  if (pathname === '/api/wa/request' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.id === body.userId);
+    if (!user) return send(res, 404, { error: 'User not found' });
+    const region = body.region || user.region || 'NG';
+    // cancel old open requests
+    (db.waRequests || []).forEach(r => { if (r.userId === user.id && ['pending','assigned'].includes(r.status)) r.status = 'closed'; });
+    const reqRow = {
+      id: uid('wa'), userId: user.id, userName: user.name, userPhone: user.phone,
+      region, status: 'pending', waNumber: null, agentLabel: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+    };
+    if (!db.waRequests) db.waRequests = [];
+    db.waRequests.push(reqRow);
+    pushAdminAlert(db, 'WhatsApp assist request', user.name + ' (' + user.phone + ') requested WhatsApp support · region ' + region, 'wa');
+    await saveDB(db);
+    return send(res, 200, { request: reqRow });
+  }
+  if (pathname.startsWith('/api/wa/request/') && method === 'GET') {
+    const userId = pathname.split('/')[4];
+    const list = (db.waRequests || []).filter(r => r.userId === userId).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+    return send(res, 200, { requests: list });
+  }
+  if (pathname === '/api/admin/wa-requests' && method === 'GET') {
+    return send(res, 200, { requests: (db.waRequests || []).slice().sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)) });
+  }
+  if (pathname === '/api/admin/wa-assign' && method === 'POST') {
+    const body = await parseBody(req);
+    const r = (db.waRequests || []).find(x => x.id === body.requestId);
+    if (!r) return send(res, 404, { error: 'Not found' });
+    r.waNumber = String(body.waNumber || '').replace(/\D/g, '');
+    r.agentLabel = body.agentLabel || 'Support Agent';
+    r.status = 'assigned';
+    r.updatedAt = new Date().toISOString();
+    pushNotif(db, r.userId, 'WhatsApp support ready', 'Your regional assistant number is ready. Open Support to chat on WhatsApp.', 'support');
+    await saveDB(db);
+    return send(res, 200, { request: r });
+  }
+  if (pathname === '/api/admin/wa-close' && method === 'POST') {
+    const body = await parseBody(req);
+    const r = (db.waRequests || []).find(x => x.id === body.requestId);
+    if (!r) return send(res, 404, { error: 'Not found' });
+    r.status = 'closed';
+    r.updatedAt = new Date().toISOString();
+    await saveDB(db);
+    return send(res, 200, { ok: true });
+  }
+  if (pathname === '/api/admin/vapid-public' && method === 'GET') {
+    return send(res, 200, { publicKey: vapidPublic || '' });
+  }
+  if (pathname === '/api/admin/push-subscribe' && method === 'POST') {
+    const body = await parseBody(req);
+    if (!body.subscription) return send(res, 400, { error: 'No subscription' });
+    if (!db.pushSubs) db.pushSubs = [];
+    const ep = body.subscription.endpoint;
+    db.pushSubs = db.pushSubs.filter(s => s.endpoint !== ep);
+    db.pushSubs.push(body.subscription);
+    await saveDB(db);
+    return send(res, 200, { ok: true });
   }
 
   if (pathname === '/api/admin/announce' && method === 'POST') {

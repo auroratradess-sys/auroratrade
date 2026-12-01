@@ -72,6 +72,19 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#C6A66B}
 
     
     
+    
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">WhatsApp Assist Requests</h2>
+      <p class="text-sm text-soft mb-3">Assign a regional WhatsApp number for the user</p>
+      <div id="wa-req-list"></div>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-2">Browser Notifications</h2>
+      <p class="text-sm text-soft mb-3">Enable so you get alerts even when this tab is in the background</p>
+      <button onclick="enablePush()" class="btn px-5 py-2.5 rounded-xl text-sm">Enable push alerts</button>
+      <p id="push-status" class="text-xs text-soft mt-2"></p>
+    </div>
+
     <div class="card p-5">
       <h2 class="font-bold text-lg text-white mb-3">Admin Alerts</h2>
       <p class="text-sm text-soft mb-2">New users, withdrawals, VIP requests</p>
@@ -153,10 +166,14 @@ document.getElementById('admin-login').onsubmit=async e=>{
   }catch(err){document.getElementById('login-err').textContent=err.message;document.getElementById('login-err').classList.remove('hidden');}
 };
 function logout(){localStorage.removeItem(ADMIN_SESS);document.getElementById('dashboard').classList.add('hidden');document.getElementById('login-screen').classList.remove('hidden');}
-function showDash(){document.getElementById('login-screen').classList.add('hidden');document.getElementById('dashboard').classList.remove('hidden');render();setInterval(render,12000);}
+function showDash(){document.getElementById('login-screen').classList.add('hidden');document.getElementById('dashboard').classList.remove('hidden');render();setInterval(render,12000);setInterval(loadAdminAlerts,8000);
+  if(typeof Notification!=='undefined' && Notification.permission==='default'){
+    setTimeout(()=>Notification.requestPermission(),1500);
+  }
+}
 
 async function render(){
-  loadVipReqs();loadChats();loadAdminAlerts();
+  loadVipReqs();loadChats();loadAdminAlerts();loadWaReqs();
   try{
     const [stats,usersData,pendingData,taskPend,tasksData,refsData]=await Promise.all([
       api('/api/admin/stats'),api('/api/admin/users'),api('/api/admin/pending'),
@@ -228,6 +245,65 @@ async function actWd(id,action){
     reason=prompt('Reason for rejection (user will see this):')||'Rejected by admin';
   }
   try{await api('/api/admin/withdrawal-action',{method:'POST',body:JSON.stringify({id,action,reason})});toast(action);render();}catch(e){toast(e.message,'error');}
+}
+
+
+async function loadWaReqs(){
+  try{
+    const d=await api('/api/admin/wa-requests');
+    const el=document.getElementById('wa-req-list');
+    if(!el)return;
+    const list=(d.requests||[]).filter(r=>r.status==='pending'||r.status==='assigned');
+    el.innerHTML=list.length===0?'<p class="text-soft text-sm text-center py-4">No requests</p>':list.map(r=>`
+      <div class="border border-[#1e2f48] rounded-xl p-4 mb-3">
+        <p class="font-bold text-white">${r.userName} (${r.userPhone})</p>
+        <p class="text-xs text-soft">Region: ${r.region} · ${r.status}</p>
+        ${r.status==='pending'?`
+          <input id="wa-num-${r.id}" placeholder="WhatsApp number e.g. 2348012345678" class="w-full px-3 py-2 mt-2 text-sm"/>
+          <input id="wa-lab-${r.id}" placeholder="Agent label (optional)" class="w-full px-3 py-2 mt-2 text-sm"/>
+          <button onclick="assignWa('${r.id}')" class="btn mt-2 px-4 py-2 rounded-xl text-sm">Assign number</button>
+        `:`<p class="text-sm text-emerald mt-2">Assigned: ${r.waNumber} (${r.agentLabel||'Agent'})</p>
+          <button onclick="closeWa('${r.id}')" class="text-xs text-danger mt-2">Close assist</button>`}
+      </div>`).join('');
+  }catch(e){}
+}
+async function assignWa(id){
+  const waNumber=document.getElementById('wa-num-'+id).value.trim();
+  const agentLabel=(document.getElementById('wa-lab-'+id).value||'').trim();
+  if(!waNumber){toast('Enter WhatsApp number','error');return;}
+  try{await api('/api/admin/wa-assign',{method:'POST',body:JSON.stringify({requestId:id,waNumber,agentLabel})});toast('Assigned');loadWaReqs();}catch(e){toast(e.message,'error');}
+}
+async function closeWa(id){
+  try{await api('/api/admin/wa-close',{method:'POST',body:JSON.stringify({requestId:id})});loadWaReqs();}catch(e){toast(e.message,'error');}
+}
+function urlBase64ToUint8Array(base64String){
+  const padding='='.repeat((4-base64String.length%4)%4);
+  const base64=(base64String+padding).replace(/-/g,'+').replace(/_/g,'/');
+  const raw=atob(base64);const out=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);
+  return out;
+}
+async function enablePush(){
+  const st=document.getElementById('push-status');
+  try{
+    if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window)){
+      st.textContent='Push not supported on this browser. Use Chrome/Edge on Android or desktop.';return;
+    }
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){st.textContent='Permission denied';return;}
+    const reg=await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+    const vapid=await api('/api/admin/vapid-public');
+    if(!vapid.publicKey){st.textContent='Server push keys not ready — redeploy with web-push installed';return;}
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub){
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(vapid.publicKey)});
+    }
+    await api('/api/admin/push-subscribe',{method:'POST',body:JSON.stringify({subscription:sub.toJSON()})});
+    st.textContent='✓ Push enabled. You will get alerts for new users, withdrawals, VIP and chat.';
+    toast('Push notifications enabled');
+    new Notification('Aurora Admin',{body:'Notifications are working'});
+  }catch(e){st.textContent=e.message;toast(e.message,'error');}
 }
 
 async function loadAdminAlerts(){
