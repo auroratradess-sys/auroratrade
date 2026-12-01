@@ -71,6 +71,29 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#C6A66B}
     </div>
 
     
+    
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">Admin Alerts</h2>
+      <p class="text-sm text-soft mb-2">New users, withdrawals, VIP requests</p>
+      <div id="admin-alerts" class="max-h-48 overflow-y-auto text-sm space-y-2"></div>
+      <button onclick="markAlertsRead()" class="mt-2 text-xs text-gold">Mark all read</button>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">Message One User</h2>
+      <input type="tel" id="nu-phone" maxlength="11" placeholder="Phone" class="w-full px-4 py-2 mb-2"/>
+      <input type="text" id="nu-title" placeholder="Title" class="w-full px-4 py-2 mb-2"/>
+      <textarea id="nu-body" rows="2" placeholder="Message" class="w-full px-4 py-2 mb-2"></textarea>
+      <button onclick="notifyOne()" class="btn px-5 py-2 rounded-xl text-sm">Send to user only</button>
+      <p id="nu-msg" class="text-sm mt-2 hidden"></p>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">Delete / Block User</h2>
+      <input type="tel" id="del-phone" maxlength="11" placeholder="Phone" class="w-full px-4 py-2 mb-2"/>
+      <label class="text-sm text-soft flex items-center gap-2 mb-2"><input type="checkbox" id="del-block"/> Also block number forever</label>
+      <button onclick="deleteUser()" class="px-5 py-2 rounded-xl bg-danger text-white text-sm font-semibold">Delete account</button>
+      <p id="del-msg" class="text-sm mt-2 hidden"></p>
+    </div>
+
     <div class="card p-5">
       <h2 class="font-bold text-lg text-white mb-3">Password OTP</h2>
       <p class="text-sm text-soft mb-3">Generate OTP for user password reset (valid 15 min). Share OTP with user via chat/WhatsApp.</p>
@@ -133,7 +156,7 @@ function logout(){localStorage.removeItem(ADMIN_SESS);document.getElementById('d
 function showDash(){document.getElementById('login-screen').classList.add('hidden');document.getElementById('dashboard').classList.remove('hidden');render();setInterval(render,12000);}
 
 async function render(){
-  loadVipReqs();loadChats();
+  loadVipReqs();loadChats();loadAdminAlerts();
   try{
     const [stats,usersData,pendingData,taskPend,tasksData,refsData]=await Promise.all([
       api('/api/admin/stats'),api('/api/admin/users'),api('/api/admin/pending'),
@@ -203,6 +226,50 @@ async function actWd(id,action){
   }
   try{await api('/api/admin/withdrawal-action',{method:'POST',body:JSON.stringify({id,action,reason})});toast(action);render();}catch(e){toast(e.message,'error');}
 }
+
+async function loadAdminAlerts(){
+  try{
+    const d=await api('/api/admin/alerts');
+    const el=document.getElementById('admin-alerts');
+    if(!el)return;
+    const list=d.alerts||[];
+    el.innerHTML=list.length===0?'<p class="text-soft">No alerts</p>':list.map(a=>`
+      <div class="border border-[#1e2f48] rounded-lg p-2 ${a.read?'opacity-50':''}">
+        <p class="text-white font-medium">${a.title}</p>
+        <p class="text-xs text-soft">${a.body}</p>
+        <p class="text-[10px] text-soft">${new Date(a.date).toLocaleString()}</p>
+      </div>`).join('');
+    // browser notification for unread
+    const unread=list.filter(x=>!x.read);
+    if(unread.length && typeof Notification!=='undefined' && Notification.permission==='granted'){
+      const last=unread[0];
+      if(window._lastAlertId!==last.id){
+        window._lastAlertId=last.id;
+        new Notification(last.title,{body:last.body});
+      }
+    }
+  }catch(e){}
+}
+async function markAlertsRead(){try{await api('/api/admin/alerts/read',{method:'POST',body:'{}'});loadAdminAlerts();}catch(e){}}
+async function notifyOne(){
+  const phone=document.getElementById('nu-phone').value.trim();
+  const title=document.getElementById('nu-title').value.trim();
+  const body=document.getElementById('nu-body').value.trim();
+  const msg=document.getElementById('nu-msg');
+  try{const d=await api('/api/admin/notify-user',{method:'POST',body:JSON.stringify({phone,title,body})});
+  msg.textContent='Sent to '+d.name;msg.className='text-sm mt-2 text-emerald';msg.classList.remove('hidden');}
+  catch(e){msg.textContent=e.message;msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');}
+}
+async function deleteUser(){
+  const phone=document.getElementById('del-phone').value.trim();
+  const block=document.getElementById('del-block').checked;
+  if(!confirm((block?'Delete AND block ':'Delete ')+phone+'?'))return;
+  try{await api('/api/admin/delete-user',{method:'POST',body:JSON.stringify({phone,block})});
+  document.getElementById('del-msg').textContent='Done';document.getElementById('del-msg').className='text-sm mt-2 text-emerald';document.getElementById('del-msg').classList.remove('hidden');
+  toast('User deleted');render();}catch(e){document.getElementById('del-msg').textContent=e.message;document.getElementById('del-msg').className='text-sm mt-2 text-danger';document.getElementById('del-msg').classList.remove('hidden');}
+}
+if(typeof Notification!=='undefined' && Notification.permission==='default'){Notification.requestPermission();}
+
 async function sendOtp(){
   const phone=document.getElementById('otp-phone').value.trim();
   const msg=document.getElementById('otp-msg');

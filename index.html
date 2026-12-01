@@ -10,7 +10,7 @@
 <link rel="icon" href="icon-192.png"/>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <script src="https://cdn.tailwindcss.com"></script>
-<script>tailwind.config={theme:{extend:{colors:{navy:{DEFAULT:'#101B2D',deep:'#17263B'},ivory:'#F7F5EF',emerald:{DEFAULT:'#16866A',light:'#e8f5f1'},gold:{DEFAULT:'#C6A66B',soft:'#f5efe4'},soft:'#8A96A5',line:'#E6E9ED',danger:'#C94C4C'},fontFamily:{sans:['Manrope','system-ui','sans-serif']}}}}</script>
+<script>tailwind.config={theme:{extend:{colors:{navy:{DEFAULT:'#0B1424',deep:'#152238'},ivory:'#F8F7F4',emerald:{DEFAULT:'#0D9488',light:'#e6f7f5'},gold:{DEFAULT:'#D4AF37',soft:'#faf6eb'},soft:'#8A96A5',line:'#E6E9ED',danger:'#C94C4C'},fontFamily:{sans:['Manrope','system-ui','sans-serif']}}}}</script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font-family:Manrope,system-ui,sans-serif;background:#F7F5EF;margin:0;color:#101B2D}
@@ -62,25 +62,71 @@ input:focus,select:focus{outline:none;box-shadow:0 0 0 3px rgba(16,27,45,.12);bo
       <p class="mt-4 text-center text-xs text-soft">Request OTP via Support Chat</p>
       <p class="mt-3 text-center"><button type="button" onclick="showLogin()" class="text-sm text-navy font-semibold">Back to Sign in</button></p>
     </div>
+    
     <div id="register-card" class="card p-6 hidden">
-      <h2 class="text-lg font-bold text-center mb-1 text-navy">Create Account</h2>
-      <p class="text-center text-emerald font-medium text-sm mb-5">Welcome bonus ₦750</p>
-      <form id="register-form" class="space-y-3.5">
-        <div><label class="block text-sm font-medium text-soft mb-1.5">Full Name</label><input type="text" id="reg-name" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"/><p id="reg-name-err" class="text-danger text-xs mt-1 hidden"></p></div>
-        <div><label class="block text-sm font-medium text-soft mb-1.5">Phone</label><input type="tel" id="reg-phone" maxlength="11" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory" inputmode="numeric"/><p id="reg-phone-err" class="text-danger text-xs mt-1 hidden"></p></div>
-        <div><label class="block text-sm font-medium text-soft mb-1.5">Password</label><input type="password" id="reg-password" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"/><p id="reg-pass-err" class="text-danger text-xs mt-1 hidden"></p></div>
-        <div><label class="block text-sm font-medium text-soft mb-1.5">Referral (optional)</label><input type="text" id="reg-ref" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"/></div>
-        <button type="submit" class="btn w-full py-3.5 rounded-xl font-semibold">Create Account</button>
-      </form>
-      <p class="mt-5 text-center text-sm text-soft">Have account? <button onclick="showLogin()" class="text-navy font-semibold">Sign in</button></p>
+      <div class="flex gap-1 mb-5" id="reg-steps-bar">
+        <div class="h-1 flex-1 rounded-full bg-navy" data-s="1"></div>
+        <div class="h-1 flex-1 rounded-full bg-line" data-s="2"></div>
+        <div class="h-1 flex-1 rounded-full bg-line" data-s="3"></div>
+        <div class="h-1 flex-1 rounded-full bg-line" data-s="4"></div>
+        <div class="h-1 flex-1 rounded-full bg-line" data-s="5"></div>
+        <div class="h-1 flex-1 rounded-full bg-line" data-s="6"></div>
+      </div>
+      <div id="reg-step-1" class="reg-step space-y-4">
+        <h2 class="text-lg font-bold text-navy">What's your name?</h2>
+        <p class="text-sm text-soft">As it should appear on your account</p>
+        <input type="text" id="reg-name" placeholder="Full name" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"/>
+        <button type="button" onclick="regNext(2)" class="btn w-full py-3.5 rounded-xl font-semibold">Continue</button>
+      </div>
+      <div id="reg-step-2" class="reg-step space-y-4 hidden">
+        <h2 class="text-lg font-bold text-navy">Phone & region</h2>
+        <select id="reg-region" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"><option value="NG">Nigeria (+234)</option><option value="GH">Ghana (+233)</option><option value="KE">Kenya (+254)</option><option value="OTHER">Other</option></select>
+        <input type="tel" id="reg-phone" maxlength="11" placeholder="08123456789" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory" inputmode="numeric"/>
+        <button type="button" onclick="regNext(3)" class="btn w-full py-3.5 rounded-xl font-semibold">Continue</button>
+      </div>
+      <div id="reg-step-3" class="reg-step space-y-4 hidden">
+        <h2 class="text-lg font-bold text-navy">About you</h2>
+        <p class="text-sm text-soft">Gender</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="setGender('Male')" class="gen-btn py-3 rounded-xl border border-line text-sm font-medium" data-g="Male">Male</button>
+          <button type="button" onclick="setGender('Female')" class="gen-btn py-3 rounded-xl border border-line text-sm font-medium" data-g="Female">Female</button>
+          <button type="button" onclick="setGender('Other')" class="gen-btn py-3 rounded-xl border border-line text-sm font-medium" data-g="Other">Other</button>
+        </div>
+        <p class="text-sm text-soft mt-2">Date of birth</p>
+        <input type="date" id="reg-dob" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"/>
+        <button type="button" onclick="regNext(4)" class="btn w-full py-3.5 rounded-xl font-semibold">Continue</button>
+      </div>
+      <div id="reg-step-4" class="reg-step space-y-4 hidden">
+        <h2 class="text-lg font-bold text-navy">Create password</h2>
+        <input type="password" id="reg-password" placeholder="Min 6 characters" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"/>
+        <input type="text" id="reg-ref" placeholder="Referral code (optional)" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory"/>
+        <button type="button" onclick="regNext(5)" class="btn w-full py-3.5 rounded-xl font-semibold">Continue</button>
+      </div>
+      <div id="reg-step-5" class="reg-step space-y-4 hidden">
+        <h2 class="text-lg font-bold text-navy">Face verification</h2>
+        <p class="text-sm text-soft">Position your face in the frame (camera stays on your device)</p>
+        <div class="relative rounded-2xl overflow-hidden bg-navy aspect-square max-w-xs mx-auto">
+          <video id="face-video" autoplay playsinline class="w-full h-full object-cover"></video>
+          <canvas id="face-canvas" class="hidden"></canvas>
+        </div>
+        <button type="button" onclick="captureFace()" class="btn w-full py-3.5 rounded-xl font-semibold">Capture & Continue</button>
+        <button type="button" onclick="regNext(6);skipFace=true" class="w-full text-sm text-soft">Skip for now</button>
+      </div>
+      <div id="reg-step-6" class="reg-step space-y-4 hidden">
+        <h2 class="text-lg font-bold text-navy text-center">Ready to open your account</h2>
+        <p class="text-sm text-soft text-center">Tap below to finish setup</p>
+        <button type="button" onclick="finishRegister()" class="btn w-full py-3.5 rounded-xl font-semibold">Create Account</button>
+      </div>
+      <p class="mt-5 text-center text-sm text-soft">Have an account? <button onclick="showLogin()" class="text-navy font-semibold">Sign in</button></p>
     </div>
+
   </div>
 </div>
 <div id="app" class="hidden min-h-screen pb-20">
   <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-line px-4 py-3 flex items-center justify-between">
     <button onclick="go('profile')" id="top-avatar" class="w-9 h-9 rounded-full bg-navy text-white flex items-center justify-center font-bold text-sm">U</button>
     <span class="font-bold text-navy text-sm">Aurora Trades</span>
-    <button onclick="toggleNotif()" class="relative w-9 h-9 rounded-full bg-ivory flex items-center justify-center"><svg class="w-5 h-5 text-navy" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg><span id="notif-dot" class="notif-dot hidden"></span></button>
+    <button onclick="toggleNotif()" class="relative w-9 h-9 rounded-full bg-ivory flex items-center justify-center"><svg class="w-5 h-5 text-navy" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg><span id="notif-dot" class="notif-dot hidden"></span><span id="notif-count" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-danger text-white text-[9px] font-bold flex items-center justify-center">0</span></button>
   </header>
   <div id="notif-panel" class="hidden absolute top-14 left-3 right-3 z-30 card p-4 max-h-64 overflow-y-auto shadow-lg"><div class="flex justify-between mb-3"><h3 class="font-semibold text-sm">Notifications</h3><button onclick="toggleNotif()" class="text-xs text-soft">Close</button></div><div id="notif-list"></div></div>
   <div id="page-home" class="page p-4 max-w-lg mx-auto fade"></div>
@@ -91,6 +137,8 @@ input:focus,select:focus{outline:none;box-shadow:0 0 0 3px rgba(16,27,45,.12);bo
   <div id="page-history" class="page p-4 max-w-lg mx-auto fade hidden"></div>
   <div id="page-referrals" class="page p-4 max-w-lg mx-auto fade hidden"></div>
   <div id="page-support" class="page p-4 max-w-lg mx-auto fade hidden"></div>
+  <div id="page-settings" class="page p-4 max-w-lg mx-auto fade hidden"></div>
+  <div id="page-about" class="page p-4 max-w-lg mx-auto fade hidden"></div>
   <div id="page-profile" class="page p-4 max-w-lg mx-auto fade hidden"></div>
   <nav class="bottom-nav fixed bottom-0 left-0 right-0 bg-white border-t border-line flex justify-around py-2 z-30">
     <button onclick="go('home')" data-p="home" class="nav-item flex flex-col items-center gap-0.5 px-2 py-1 text-soft text-[10px] font-medium"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1h-2z"/></svg>Home</button>
@@ -101,7 +149,8 @@ input:focus,select:focus{outline:none;box-shadow:0 0 0 3px rgba(16,27,45,.12);bo
   </nav>
 </div>
 <script>
-const API='', SESSION='aurora_live_sess', WHATSAPP='2348162314640', SUPPORT_EMAIL='auroratradess@gmail.com', TASK_SEC=90, REF_REWARD=850;
+const API='', SESSION='aurora_live_sess', WHATSAPP='2348162314640', SUPPORT_EMAIL='auroratradess@gmail.com', TASK_SEC=60, REF_REWARD=850;
+const ASSETS=[{id:'btc',name:'Bitcoin',pair:'BTC/USDT',sym:'₿'},{id:'eth',name:'Ethereum',pair:'ETH/USDT',sym:'Ξ'},{id:'sol',name:'Solana',pair:'SOL/USDT',sym:'S'},{id:'bnb',name:'BNB',pair:'BNB/USDT',sym:'B'}];
 const VIP=[{level:1,price:6500,daily:932,name:'VIP 1'},{level:2,price:8500,daily:1800,name:'VIP 2'},{level:3,price:12000,daily:2500,name:'VIP 3'},{level:4,price:15000,daily:3200,name:'VIP 4'}];
 let currentUser=null, timer=null, left=TASK_SEC, reward=0, chartMode='candle', rewardClaimed=false;
 
@@ -115,6 +164,89 @@ function clearSess(){localStorage.removeItem(SESSION);currentUser=null;}
 function getSess(){try{return JSON.parse(localStorage.getItem(SESSION));}catch{return null;}}
 
 function showLogin(){document.getElementById('login-card').classList.remove('hidden');document.getElementById('register-card').classList.add('hidden');}
+
+let regGender='', faceData=null, skipFace=false;
+function setGender(g){
+  regGender=g;
+  document.querySelectorAll('.gen-btn').forEach(b=>{
+    b.className='gen-btn py-3 rounded-xl border text-sm font-medium '+(b.dataset.g===g?'border-navy bg-navy text-white':'border-line');
+  });
+}
+function regNext(step){
+  if(step===2){
+    if((document.getElementById('reg-name').value||'').trim().length<2){toast('Enter your full name','error');return;}
+  }
+  if(step===3){
+    const ph=document.getElementById('reg-phone').value.trim();
+    if(!/^\d{11}$/.test(ph)){toast('Enter valid 11-digit phone','error');return;}
+  }
+  if(step===4){
+    if(!regGender){toast('Select gender','error');return;}
+    if(!document.getElementById('reg-dob').value){toast('Enter date of birth','error');return;}
+  }
+  if(step===5){
+    if((document.getElementById('reg-password').value||'').length<6){toast('Password min 6 characters','error');return;}
+  }
+  if(step===5){startFaceCam();}
+  document.querySelectorAll('.reg-step').forEach(el=>el.classList.add('hidden'));
+  const t=document.getElementById('reg-step-'+step);
+  if(t)t.classList.remove('hidden');
+  document.querySelectorAll('#reg-steps-bar div').forEach(d=>{
+    d.className='h-1 flex-1 rounded-full '+(parseInt(d.dataset.s)<=step?'bg-navy':'bg-line');
+  });
+}
+async function startFaceCam(){
+  try{
+    const v=document.getElementById('face-video');
+    if(v && !v.srcObject){
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+      v.srcObject=stream;
+    }
+  }catch(e){toast('Camera unavailable — you can skip','info');}
+}
+function captureFace(){
+  const v=document.getElementById('face-video'), c=document.getElementById('face-canvas');
+  if(v && c){
+    c.width=v.videoWidth||320;c.height=v.videoHeight||320;
+    c.getContext('2d').drawImage(v,0,0);
+    faceData=c.toDataURL('image/jpeg',0.6);
+    if(v.srcObject){v.srcObject.getTracks().forEach(t=>t.stop());}
+  }
+  skipFace=false;
+  regNext(6);
+}
+async function finishRegister(){
+  const name=document.getElementById('reg-name').value.trim();
+  const phone=document.getElementById('reg-phone').value.trim();
+  const pass=document.getElementById('reg-password').value;
+  const ref=document.getElementById('reg-ref').value.trim();
+  const region=document.getElementById('reg-region').value;
+  const dob=document.getElementById('reg-dob').value;
+  try{
+    const data=await api('/api/register',{method:'POST',body:JSON.stringify({name,phone,password:pass,referralCode:ref,gender:regGender,dob,region,faceData:faceData||null})});
+    saveSess(data.user);toast('Account created successfully');
+    enter();
+    setTimeout(showTutorial, 600);
+  }catch(err){toast(err.message,'error');}
+}
+function showTutorial(){
+  const t=document.createElement('div');
+  t.id='tutorial';
+  t.className='fixed inset-0 z-[100] bg-navy/95 text-white flex flex-col justify-center p-6';
+  t.innerHTML=`<div class="max-w-md mx-auto space-y-6">
+    <h2 class="text-2xl font-extrabold">Welcome to Aurora Trades</h2>
+    <ol class="space-y-3 text-sm text-soft">
+      <li><span class="text-gold font-bold">1.</span> Your ₦750 welcome bonus is already in your balance</li>
+      <li><span class="text-gold font-bold">2.</span> Open <b class="text-white">Plans</b> to activate membership</li>
+      <li><span class="text-gold font-bold">3.</span> Complete the daily market activity to earn</li>
+      <li><span class="text-gold font-bold">4.</span> Withdraw when ready (membership required)</li>
+      <li><span class="text-gold font-bold">5.</span> Use Support Chat anytime for help</li>
+    </ol>
+    <button onclick="document.getElementById('tutorial').remove()" class="btn w-full py-3.5 rounded-xl font-semibold bg-gold text-navy">Start exploring</button>
+  </div>`;
+  document.body.appendChild(t);
+}
+
 function showRegister(){document.getElementById('login-card').classList.add('hidden');document.getElementById('register-card').classList.remove('hidden');}
 
 document.getElementById('login-form').onsubmit=async e=>{
@@ -151,11 +283,11 @@ document.getElementById('register-form').onsubmit=async e=>{
 };
 
 function logout(){clearSess();document.getElementById('app').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');showLogin();}
-function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('app').classList.remove('hidden');if(currentUser)document.getElementById('top-avatar').textContent=currentUser.name[0].toUpperCase();go('home');setInterval(()=>{if(currentUser)api('/api/touch',{method:'POST',body:JSON.stringify({userId:currentUser.id})}).catch(()=>{});},60000);}
+function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('app').classList.remove('hidden');if(currentUser)document.getElementById('top-avatar').textContent=currentUser.name[0].toUpperCase();go('home');refreshNotifBadge();setInterval(()=>{if(currentUser){refreshNotifBadge();api('/api/touch',{method:'POST',body:JSON.stringify({userId:currentUser.id})}).catch(()=>{});},60000);}
 async function refreshUser(){if(!currentUser)return;try{const d=await api('/api/user/'+currentUser.id);currentUser=d.user;saveSess(currentUser);}catch(e){}}
 
 function go(p){if(timer&&p!=='task'){clearInterval(timer);timer=null;}document.getElementById('notif-panel').classList.add('hidden');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));const el=document.getElementById('page-'+p);if(el){el.classList.remove('hidden');el.classList.add('fade');}document.querySelectorAll('.nav-item').forEach(n=>{n.classList.remove('active');if(n.dataset.p===p)n.classList.add('active');});
-if(p==='home')home();else if(p==='tasks')tasks();else if(p==='vip')vipPage();else if(p==='withdraw')withdraw();else if(p==='history')history();else if(p==='referrals')referrals();else if(p==='support')supportPage();else if(p==='profile')profile();}
+if(p==='home')home();else if(p==='tasks')tasks();else if(p==='vip')vipPage();else if(p==='withdraw')withdraw();else if(p==='history')history();else if(p==='referrals')referrals();else if(p==='support')supportPage();else if(p==='settings')settingsPage();else if(p==='about')aboutPage();else if(p==='profile')profile();}
 
 async function home(){
   await refreshUser();const u=currentUser;if(!u)return;
@@ -250,16 +382,17 @@ async function tasks(){
   const v=vip(u.vipLevel),done=(u.tasksToday||0)>=1;
   document.getElementById('page-tasks').innerHTML=`<div class="mb-5"><h1 class="text-xl font-bold text-navy">Daily Activity</h1><p class="text-sm text-soft">VIP ${u.vipLevel} · ${money(v.daily)} after approval</p></div>
   ${done?`<div class="card p-10 text-center"><h3 class="font-semibold">Done for today</h3><p class="text-soft text-sm mt-2">See you tomorrow for the next activity</p></div>`:
-  `<div class="card p-5"><h3 class="font-semibold mb-1">Market Observation</h3><p class="text-sm text-soft mb-3">Watch the market chart 1m 30s. Reward credits when complete.</p>
+  `<div class="card p-5"><h3 class="font-semibold mb-1">Market Observation</h3><p class="text-sm text-soft mb-3">Watch the market chart 60 seconds. Reward credits when complete.</p>
   <button onclick="startCheckin()" class="btn w-full py-3.5 rounded-xl font-semibold text-sm mt-4">Start Activity</button></div>`}`;
 }
 
-function startCheckin(){const u=currentUser,v=vip(u.vipLevel);if(!v||(u.tasksToday||0)>=1){toast('Already done','error');return;}reward=v.daily;left=TASK_SEC;rewardClaimed=false;chartMode='candle';document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));document.getElementById('page-task').classList.remove('hidden');renderChart();startTimer();}
+let activeAsset=ASSETS[0];
+function startCheckin(){const u=currentUser,v=vip(u.vipLevel);if(!v||(u.tasksToday||0)>=1){toast('Already done','error');return;}reward=v.daily;left=TASK_SEC;rewardClaimed=false;chartMode='candle';activeAsset=ASSETS[Math.floor(Math.random()*ASSETS.length)];document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));document.getElementById('page-task').classList.remove('hidden');renderChart();startTimer();}
 function renderChart(){
-  document.getElementById('page-task').innerHTML=`<div class="mb-3 flex justify-between"><button onclick="cancelCheckin()" class="text-sm text-soft">Cancel</button><span class="text-xs text-soft">BTC </span><span id="tmr-mini" class="text-xs font-medium">1:30</span></div>
+  document.getElementById('page-task').innerHTML=`<div class="mb-3 flex justify-between"><button onclick="cancelCheckin()" class="text-sm text-soft">Cancel</button><span class="text-xs text-soft">BTC </span><span id="tmr-mini" class="text-xs font-medium">1:00</span></div>
   <div class="chart-box p-3 mb-3" style="height:220px"><div class="flex justify-between mb-1 px-1"><p class="text-white font-bold" id="price">$97,420</p><p class="text-xs text-emerald" id="chg">+1.2%</p></div><div id="chart-canvas" class="h-40 flex items-end justify-center"></div></div>
   <div class="flex gap-2 mb-4"><button onclick="setMode('candle')" id="btn-c" class="flex-1 py-2 rounded-xl text-xs font-semibold bg-navy text-white">Candles</button><button onclick="setMode('line')" id="btn-l" class="flex-1 py-2 rounded-xl text-xs font-semibold bg-line text-soft">Line</button></div>
-  <div class="card p-5 text-center"><p id="tmr" class="text-3xl font-extrabold text-navy mb-2">1:30</p><div class="w-full bg-line rounded-full h-2 mb-3"><div id="bar" class="bg-emerald h-2 rounded-full" style="width:100%"></div></div><p class="text-sm text-soft" id="timer-msg">Keep screen open</p><p class="text-xs text-emerald mt-1" id="reward-label">${money(reward)} after approval</p></div>`;
+  <div class="card p-5 text-center"><p id="tmr" class="text-3xl font-extrabold text-navy mb-2">1:00</p><div class="w-full bg-line rounded-full h-2 mb-3"><div id="bar" class="bg-emerald h-2 rounded-full" style="width:100%"></div></div><p class="text-sm text-soft" id="timer-msg">Keep screen open</p><p class="text-xs text-emerald mt-1" id="reward-label">${money(reward)} after approval</p></div>`;
   drawChart();
 }
 function setMode(m){chartMode=m;drawChart();document.getElementById('btn-c').className=`flex-1 py-2 rounded-xl text-xs font-semibold ${m==='candle'?'bg-navy text-white':'bg-line text-soft'}`;document.getElementById('btn-l').className=`flex-1 py-2 rounded-xl text-xs font-semibold ${m==='line'?'bg-navy text-white':'bg-line text-soft'}`;}
@@ -305,7 +438,7 @@ async function withdraw(){
     if(!provider||!account||!name||isNaN(amount)||amount<10){toast('Check fields','error');return;}
     if(amount>u.balance){toast('Insufficient','error');return;}
     if(!confirm('Withdraw '+money(amount)+'?'))return;
-    try{const data=await api('/api/withdraw',{method:'POST',body:JSON.stringify({userId:u.id,amount,provider,account,name})});currentUser=data.user;saveSess(currentUser);toast('Submitted');withdraw();}catch(err){toast(err.message,'error');}
+    try{const data=await api('/api/withdraw',{method:'POST',body:JSON.stringify({userId:u.id,amount,provider,account,name})});currentUser=data.user;saveSess(currentUser);toast('Withdrawal successfully submitted');withdraw();}catch(err){toast(err.message,'error');}
   };
 }
 
@@ -394,6 +527,54 @@ async function sendSupportMsg(){
   try{await api('/api/chat/send',{method:'POST',body:JSON.stringify({userId:currentUser.id,text})});await refreshChat();}catch(e){toast(e.message,'error');}
 }
 
+
+function settingsPage(){
+  const u=currentUser;
+  document.getElementById('page-settings').innerHTML=`
+    <div class="mb-5"><h1 class="text-xl font-bold text-navy">Settings</h1></div>
+    <div class="card p-5 mb-3 space-y-3">
+      <p class="text-sm font-semibold text-navy">Security</p>
+      <form id="set-pass" class="space-y-2">
+        <input type="password" id="set-old" placeholder="Current password" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory text-sm"/>
+        <input type="password" id="set-new" placeholder="New password" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory text-sm"/>
+        <button class="btn w-full py-3 rounded-xl text-sm font-semibold">Update password</button>
+      </form>
+    </div>
+    <div class="card p-5 mb-3"><button onclick="go('about')" class="w-full text-left text-sm font-medium text-navy">About Aurora Trades →</button></div>
+    <div class="card p-5 mb-3"><button onclick="go('settings')" class="w-full text-left text-sm font-medium text-navy">Settings →</button></div>
+  <div class="card p-5 mb-3"><button onclick="go('about')" class="w-full text-left text-sm font-medium text-navy">About →</button></div>
+  <div class="card p-5 mb-3"><button onclick="go('support')" class="w-full text-left text-sm font-medium text-navy">Support Chat →</button></div>
+    <div class="card p-5 mb-3 text-sm text-soft">
+      <p>Email: auroratradess@gmail.com</p>
+      <p class="mt-1">WhatsApp: 0816 231 4640</p>
+    </div>`;
+  document.getElementById('set-pass').onsubmit=async e=>{
+    e.preventDefault();
+    try{await api('/api/password',{method:'POST',body:JSON.stringify({userId:u.id,oldPassword:document.getElementById('set-old').value,newPassword:document.getElementById('set-new').value})});
+    toast('Password updated');e.target.reset();}catch(err){toast(err.message,'error');}
+  };
+}
+function aboutPage(){
+  document.getElementById('page-about').innerHTML=`
+    <div class="mb-5"><h1 class="text-xl font-bold text-navy">About</h1></div>
+    <div class="card p-5 mb-4">
+      <h2 class="font-bold text-navy mb-2">Aurora Trades</h2>
+      <p class="text-sm text-soft leading-relaxed">Aurora Trades is a digital activity and membership platform that rewards users for completing daily market observation tasks. We focus on clarity, security, and straightforward earning tools for our community.</p>
+    </div>
+    <div class="card p-5 mb-4">
+      <h3 class="font-semibold text-navy mb-2">Strategic partnerships</h3>
+      <p class="text-sm text-soft mb-3">Aurora Trades maintains collaborative relationships aimed at expanding digital access and payment experiences.</p>
+      <div class="space-y-2">
+        <div class="flex items-center gap-3 p-3 rounded-xl bg-ivory"><div class="w-10 h-10 rounded-lg bg-navy text-gold flex items-center justify-center font-bold text-xs">SB</div><div><p class="font-semibold text-sm text-navy">SportyBet Ltd</p><p class="text-xs text-soft">Underground partnership</p></div></div>
+        <div class="flex items-center gap-3 p-3 rounded-xl bg-ivory"><div class="w-10 h-10 rounded-lg bg-emerald text-white flex items-center justify-center font-bold text-xs">MO</div><div><p class="font-semibold text-sm text-navy">MOMO PSB</p><p class="text-xs text-soft">Underground partnership</p></div></div>
+      </div>
+    </div>
+    <div class="card p-5 text-sm text-soft">
+      <p>Support: auroratradess@gmail.com</p>
+      <p class="mt-1">WhatsApp: 0816 231 4640</p>
+    </div>`;
+}
+
 function profile(){
   const u=currentUser;
   document.getElementById('page-profile').innerHTML=`<div class="mb-5"><h1 class="text-xl font-bold text-navy">Profile</h1></div>
@@ -401,6 +582,8 @@ function profile(){
   <h2 class="font-semibold text-lg">${u.name}</h2><p class="text-soft text-sm">${u.phone}</p></div>
   <div class="card p-5 mb-4 space-y-3 text-sm"><div class="flex justify-between"><span class="text-soft">Balance</span><span class="font-semibold">${money(u.balance)}</span></div>
   <div class="flex justify-between"><span class="text-soft">Code</span><span class="font-semibold">${u.referralCode}</span></div></div>
+  <div class="card p-5 mb-3"><button onclick="go('settings')" class="w-full text-left text-sm font-medium text-navy">Settings →</button></div>
+  <div class="card p-5 mb-3"><button onclick="go('about')" class="w-full text-left text-sm font-medium text-navy">About →</button></div>
   <div class="card p-5 mb-3"><button onclick="go('support')" class="w-full text-left text-sm font-medium text-navy">Support Chat →</button></div>
   <div class="card p-5 mb-3"><button onclick="go('history')" class="w-full text-left text-sm font-medium">History →</button></div>
   <div class="card p-5 mb-3"><button onclick="go('withdraw')" class="w-full text-left text-sm font-medium">Withdraw →</button></div>
@@ -413,7 +596,37 @@ function profile(){
   <button onclick="logout()" class="w-full py-3.5 rounded-xl border border-danger text-danger font-semibold text-sm">Sign Out</button>`;
 }
 
-async function toggleNotif(){const panel=document.getElementById('notif-panel');panel.classList.toggle('hidden');if(!panel.classList.contains('hidden')){try{const d=await api('/api/announcements');const anns=d.announcements||[];document.getElementById('notif-list').innerHTML=anns.length===0?'<p class="text-soft text-sm text-center py-4">None</p>':anns.map(a=>`<div class="py-2 border-b border-line last:border-0"><p class="text-sm">${a.text}</p><p class="text-xs text-soft">${fdate(a.date)}</p></div>`).join('');}catch(e){}}}
+
+async function refreshNotifBadge(){
+  if(!currentUser)return;
+  try{
+    const d=await api('/api/notifications?userId='+encodeURIComponent(currentUser.id));
+    const n=d.unread||0;
+    const dot=document.getElementById('notif-dot');
+    const badge=document.getElementById('notif-count');
+    if(dot){dot.classList.toggle('hidden',n===0);if(n>0)dot.classList.remove('hidden');}
+    if(badge){badge.textContent=n>9?'9+':String(n);badge.classList.toggle('hidden',n===0);}
+  }catch(e){}
+}
+async function toggleNotif(){
+  const panel=document.getElementById('notif-panel');
+  panel.classList.toggle('hidden');
+  if(panel.classList.contains('hidden'))return;
+  try{
+    const d=await api('/api/notifications?userId='+encodeURIComponent(currentUser.id));
+    const list=d.notifications||[];
+    document.getElementById('notif-list').innerHTML=list.length===0?'<p class="text-soft text-sm text-center py-4">No notifications</p>':
+      list.map(n=>`<div class="py-2.5 border-b border-line last:border-0 ${n.read?'opacity-60':''}">
+        <p class="text-sm font-medium text-navy">${n.title}</p>
+        <p class="text-xs text-soft mt-0.5">${n.body}</p>
+        <p class="text-[10px] text-soft mt-1">${fdate(n.date)}</p>
+      </div>`).join('');
+    await api('/api/notifications/read',{method:'POST',body:JSON.stringify({userId:currentUser.id})});
+    refreshNotifBadge();
+  }catch(e){}
+}
+
+async function __unused_toggle(){const panel=document.getElementById('notif-panel');panel.classList.toggle('hidden');if(!panel.classList.contains('hidden')){try{const d=await api('/api/announcements');const anns=d.announcements||[];document.getElementById('notif-list').innerHTML=anns.length===0?'<p class="text-soft text-sm text-center py-4">None</p>':anns.map(a=>`<div class="py-2 border-b border-line last:border-0"><p class="text-sm">${a.text}</p><p class="text-xs text-soft">${fdate(a.date)}</p></div>`).join('');}catch(e){}}}
 
 (async function init(){const s=getSess();if(s&&s.userId){try{const d=await api('/api/user/'+s.userId);currentUser=d.user;saveSess(currentUser);enter();return;}catch(e){clearSess();}}document.getElementById('auth').classList.remove('hidden');
 const params=new URLSearchParams(location.search);if(params.get('ref')){const el=document.getElementById('reg-ref');if(el)el.value=params.get('ref');}})();

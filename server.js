@@ -62,7 +62,7 @@ function fileLoad() {
   try {
     if (fs.existsSync(DATA_FILE)) return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   } catch (e) {}
-  return { users: [], transactions: [], withdrawals: [], referrals: [], announcements: [], completedTasks: [], vipRequests: [], chats: [], paymentAccounts: [] };
+  return { users: [], transactions: [], withdrawals: [], referrals: [], announcements: [], completedTasks: [], vipRequests: [], chats: [], paymentAccounts: [], blockedPhones: [], notifications: [], adminAlerts: [] };
 }
 function fileSave(db) { fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2)); }
 
@@ -84,7 +84,7 @@ async function pgInit() {
     `);
     const r = await pool.query(`SELECT value FROM kv WHERE key = 'db'`);
     if (r.rows.length === 0) {
-      const empty = { users: [], transactions: [], withdrawals: [], referrals: [], announcements: [], completedTasks: [], vipRequests: [], chats: [], paymentAccounts: [] };
+      const empty = { users: [], transactions: [], withdrawals: [], referrals: [], announcements: [], completedTasks: [], vipRequests: [], chats: [], paymentAccounts: [], blockedPhones: [], notifications: [], adminAlerts: [] };
       await pool.query(`INSERT INTO kv (key, value) VALUES ('db', $1)`, [JSON.stringify(empty)]);
     }
     console.log('PostgreSQL connected – data will persist');
@@ -139,7 +139,17 @@ function normalizeDB(db) {
   if (!db.paymentAccounts) db.paymentAccounts = [];
   if (!db.completedTasks) db.completedTasks = [];
   if (!db.announcements) db.announcements = [];
+  if (!db.blockedPhones) db.blockedPhones = [];
+  if (!db.notifications) db.notifications = [];
+  if (!db.adminAlerts) db.adminAlerts = [];
   return db;
+}
+function pushNotif(db, userId, title, body, type) {
+  db.notifications.push({ id: uid('n'), userId, title, body, type: type || 'info', read: false, date: new Date().toISOString() });
+}
+function pushAdminAlert(db, title, body, type) {
+  db.adminAlerts.push({ id: uid('aa'), title, body, type: type || 'info', read: false, date: new Date().toISOString() });
+  if (db.adminAlerts.length > 100) db.adminAlerts = db.adminAlerts.slice(-100);
 }
 
 function payReferral(db, userId) {
@@ -167,6 +177,8 @@ async function handleAPI(req, res, pathname) {
     const { name, phone, password, referralCode } = body;
     if (!name || !phone || !password || String(phone).length !== 11 || String(password).length < 6)
       return send(res, 400, { error: 'Invalid input' });
+    if ((db.blockedPhones || []).includes(String(phone)))
+      return send(res, 403, { error: 'This number cannot create an account. Contact support.' });
     if (db.users.some(u => u.phone === phone))
       return send(res, 400, { error: 'Phone already registered. Please sign in instead.' });
     const user = {
@@ -175,7 +187,8 @@ async function handleAPI(req, res, pathname) {
       referralCode: 'AT-' + crypto.randomBytes(3).toString('hex').toUpperCase(),
       referredBy: null, bank: { provider: '', account: '', name: '' },
       role: 'user', status: 'active', lastTaskDate: null, tasksToday: 0,
-      createdAt: new Date().toISOString(), lastActive: new Date().toISOString(), hideBalance: false
+      createdAt: new Date().toISOString(), lastActive: new Date().toISOString(), hideBalance: false,
+      gender: body.gender || '', dob: body.dob || '', region: body.region || 'NG', faceVerified: !!body.faceData
     };
     if (referralCode) {
       const r = db.users.find(u => u.referralCode === String(referralCode).toUpperCase());
@@ -186,6 +199,8 @@ async function handleAPI(req, res, pathname) {
     }
     db.users.push(user);
     db.transactions.push({ id: uid('tx'), userId: user.id, type: 'welcome_bonus', amount: 750, status: 'success', date: new Date().toISOString(), ref: 'WB-' + Date.now() });
+    pushNotif(db, user.id, 'Welcome to Aurora Trades', 'Your account is ready. ₦750 welcome bonus has been credited. Explore Plans to unlock daily activity.', 'welcome');
+    pushAdminAlert(db, 'New registration', user.name + ' (' + user.phone + ') just registered', 'user');
     await saveDB(db);
     return send(res, 200, { user: safeUser(user) });
   }
@@ -195,6 +210,7 @@ async function handleAPI(req, res, pathname) {
     const user = db.users.find(u => u.phone === body.phone);
     if (!user || user.password !== hash(body.password || ''))
       return send(res, 401, { error: 'Incorrect phone or password' });
+    if ((db.blockedPhones || []).includes(String(body.phone))) return send(res, 403, { error: 'This number is blocked' });
     if (user.status === 'suspended') return send(res, 403, { error: 'Account suspended' });
     user.lastActive = new Date().toISOString();
     await saveDB(db);
@@ -253,6 +269,8 @@ async function handleAPI(req, res, pathname) {
     const now = new Date().toISOString();
     db.withdrawals.push({ id: wdId, userId, amount, provider, account, name, status: 'pending', date: now, ref: 'WD-' + Date.now() });
     db.transactions.push({ id: uid('tx'), userId, type: 'withdrawal', amount: -amount, status: 'pending', date: now, ref: 'WD-' + Date.now(), meta: { withdrawalId: wdId } });
+    pushAdminAlert(db, 'Withdrawal request', user.name + ' requested ₦' + Number(amount).toLocaleString() + ' to ' + provider, 'withdraw');
+    pushNotif(db, user.id, 'Withdrawal submitted', 'Your request of ₦' + Number(amount).toLocaleString() + ' is being processed.', 'info');
     await saveDB(db);
     return send(res, 200, { user: safeUser(user), withdrawalId: wdId });
   }
@@ -351,14 +369,19 @@ async function handleAPI(req, res, pathname) {
     const w = db.withdrawals.find(x => x.id === body.id);
     if (!w || w.status !== 'pending') return send(res, 400, { error: 'Not found or already processed' });
     const tx = db.transactions.find(t => t.meta && t.meta.withdrawalId === body.id);
-    if (body.action === 'approve') { w.status = 'completed'; if (tx) tx.status = 'success'; w.processedAt = new Date().toISOString(); }
-    else {
+    const wUser = db.users.find(u => u.id === w.userId);
+    if (body.action === 'approve') {
+      w.status = 'completed'; if (tx) tx.status = 'success'; w.processedAt = new Date().toISOString();
+      if (wUser) pushNotif(db, wUser.id, 'Withdrawal successful', 'Your withdrawal of ₦' + Number(w.amount).toLocaleString() + ' was approved and processed.', 'success');
+    } else {
       w.status = 'rejected'; if (tx) tx.status = 'rejected';
       w.rejectReason = body.reason || 'Rejected by admin';
       w.processedAt = new Date().toISOString();
       if (tx) tx.meta = Object.assign({}, tx.meta || {}, { rejectReason: w.rejectReason });
-      const user = db.users.find(u => u.id === w.userId);
-      if (user) user.balance += w.amount;
+      if (wUser) {
+        wUser.balance += w.amount;
+        pushNotif(db, wUser.id, 'Withdrawal unsuccessful', 'Reason: ' + w.rejectReason + '. Amount refunded to balance.', 'error');
+      }
     }
     await saveDB(db);
     return send(res, 200, { ok: true, withdrawal: w });
@@ -416,6 +439,7 @@ async function handleAPI(req, res, pathname) {
       bank: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
     };
     db.vipRequests.push(request);
+    pushAdminAlert(db, 'VIP payment request', user.name + ' wants ' + plan.name + ' (₦' + plan.price.toLocaleString() + ')', 'vip');
     await saveDB(db);
     return send(res, 200, { request });
   }
@@ -610,6 +634,65 @@ async function handleAPI(req, res, pathname) {
     db.users = db.users.filter(u => u.id !== user.id);
     await saveDB(db);
     return send(res, 200, { ok: true });
+  }
+
+
+  if (pathname === '/api/notifications' && method === 'GET') {
+    const userId = (url.parse(req.url, true).query || {}).userId;
+    const list = (db.notifications || []).filter(n => n.userId === userId).sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0, 50);
+    const unread = list.filter(n => !n.read).length;
+    return send(res, 200, { notifications: list, unread });
+  }
+  if (pathname === '/api/notifications/read' && method === 'POST') {
+    const body = await parseBody(req);
+    (db.notifications || []).forEach(n => {
+      if (n.userId === body.userId && !n.read) n.read = true;
+    });
+    await saveDB(db);
+    return send(res, 200, { ok: true });
+  }
+  if (pathname === '/api/admin/notify-user' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.phone === body.phone && u.role === 'user');
+    if (!user) return send(res, 404, { error: 'User not found' });
+    pushNotif(db, user.id, body.title || 'Message from Aurora', body.body || '', 'admin');
+    await saveDB(db);
+    return send(res, 200, { ok: true, name: user.name });
+  }
+  if (pathname === '/api/admin/alerts' && method === 'GET') {
+    return send(res, 200, { alerts: (db.adminAlerts || []).slice().reverse().slice(0, 40) });
+  }
+  if (pathname === '/api/admin/alerts/read' && method === 'POST') {
+    (db.adminAlerts || []).forEach(a => { a.read = true; });
+    await saveDB(db);
+    return send(res, 200, { ok: true });
+  }
+  if (pathname === '/api/admin/block' && method === 'POST') {
+    const body = await parseBody(req);
+    const phone = String(body.phone || '').trim();
+    if (!/^\d{11}$/.test(phone)) return send(res, 400, { error: 'Invalid phone' });
+    if (!db.blockedPhones.includes(phone)) db.blockedPhones.push(phone);
+    // suspend if exists
+    const user = db.users.find(u => u.phone === phone);
+    if (user) user.status = 'suspended';
+    await saveDB(db);
+    return send(res, 200, { ok: true });
+  }
+  if (pathname === '/api/admin/unblock' && method === 'POST') {
+    const body = await parseBody(req);
+    db.blockedPhones = (db.blockedPhones || []).filter(p => p !== body.phone);
+    await saveDB(db);
+    return send(res, 200, { ok: true });
+  }
+  if (pathname === '/api/admin/delete-user' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.id === body.userId || u.phone === body.phone);
+    if (!user || user.role === 'admin') return send(res, 404, { error: 'User not found' });
+    const block = !!body.block;
+    if (block && !db.blockedPhones.includes(user.phone)) db.blockedPhones.push(user.phone);
+    db.users = db.users.filter(u => u.id !== user.id);
+    await saveDB(db);
+    return send(res, 200, { ok: true, blocked: block });
   }
 
   if (pathname === '/api/admin/announce' && method === 'POST') {
