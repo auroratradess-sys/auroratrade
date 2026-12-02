@@ -1,4 +1,4 @@
-const CACHE = 'aurora-v4';
+const CACHE = 'aurora-v5';
 const ASSETS = ['./', './index.html', './admin.html', './manifest.json'];
 
 self.addEventListener('install', e => {

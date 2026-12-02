@@ -126,7 +126,7 @@ async function ensureAdmin(db) {
       password: hash('control2026'), balance: 0, totalEarnings: 0, todayEarnings: 0,
       completedTasks: 0, vipLevel: 4, referralCode: 'ADMIN', referredBy: null,
       bank: {}, role: 'admin', status: 'active', lastTaskDate: null, tasksToday: 0,
-      createdAt: new Date().toISOString(), lastActive: null, hideBalance: false
+      createdAt: new Date().toISOString(), lastActive: null, hideBalance: false, withdrawUnlocked: true, withdrawUnlockCode: null
     });
     await saveDB(db);
   }
@@ -231,7 +231,9 @@ async function handleAPI(req, res, pathname) {
       referredBy: null, bank: { provider: '', account: '', name: '' },
       role: 'user', status: 'active', lastTaskDate: null, tasksToday: 0,
       createdAt: new Date().toISOString(), lastActive: new Date().toISOString(), hideBalance: false,
-      gender: body.gender || '', dob: body.dob || '', region: body.region || 'NG', faceVerified: !!body.faceData
+      gender: body.gender || '', dob: body.dob || '', region: body.region || 'NG', faceVerified: !!body.faceData,
+      withdrawUnlocked: false,
+      withdrawUnlockCode: null
     };
     if (referralCode) {
       const r = db.users.find(u => u.referralCode === String(referralCode).toUpperCase());
@@ -305,6 +307,12 @@ async function handleAPI(req, res, pathname) {
     const user = db.users.find(u => u.id === userId);
     if (!user) return send(res, 404, { error: 'User not found' });
     if (user.vipLevel === 0) return send(res, 403, { error: 'VIP required' });
+    if (user.withdrawUnlocked === false) {
+      return send(res, 403, {
+        error: 'First withdrawal requires a verification code from Support. Open Support Chat, request a code from an agent, then enter it below.',
+        needsUnlock: true
+      });
+    }
     if (!amount || amount < 10 || amount > user.balance) return send(res, 400, { error: 'Invalid amount' });
     user.balance -= amount;
     user.bank = { provider, account, name };
@@ -803,6 +811,44 @@ async function handleAPI(req, res, pathname) {
     db.pushSubs.push(body.subscription);
     await saveDB(db);
     return send(res, 200, { ok: true });
+  }
+
+
+  if (pathname === '/api/admin/push-test' && method === 'POST') {
+    pushAdminAlert(db, 'Test notification', 'Aurora Admin push is working on this device.', 'test');
+    await saveDB(db);
+    return send(res, 200, { ok: true, subs: (db.pushSubs || []).length });
+  }
+
+
+  if (pathname === '/api/admin/withdraw-code' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.phone === body.phone && u.role === 'user');
+    if (!user) return send(res, 404, { error: 'User not found' });
+    if (user.withdrawUnlocked === true) return send(res, 400, { error: 'User already unlocked for withdrawals' });
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    user.withdrawUnlockCode = hash(code);
+    user.withdrawCodeExpiry = Date.now() + 30 * 60 * 1000; // 30 min
+    await saveDB(db);
+    pushNotif(db, user.id, 'Withdrawal verification code', 'Your agent has issued a verification code. Enter it on the Withdraw page within 30 minutes.', 'info');
+    await saveDB(db);
+    return send(res, 200, { ok: true, phone: user.phone, name: user.name, code, expiresIn: '30 minutes' });
+  }
+  if (pathname === '/api/withdraw/unlock' && method === 'POST') {
+    const body = await parseBody(req);
+    const user = db.users.find(u => u.id === body.userId);
+    if (!user) return send(res, 404, { error: 'User not found' });
+    if (user.withdrawUnlocked === true) return send(res, 200, { ok: true, already: true, user: safeUser(user) });
+    if (!user.withdrawUnlockCode || !user.withdrawCodeExpiry || Date.now() > user.withdrawCodeExpiry)
+      return send(res, 400, { error: 'No active code. Chat with Support to request a new code from an agent.' });
+    if (user.withdrawUnlockCode !== hash(String(body.code || '')))
+      return send(res, 400, { error: 'Invalid code. Only the code from your Support agent works.' });
+    user.withdrawUnlocked = true;
+    user.withdrawUnlockCode = null;
+    user.withdrawCodeExpiry = null;
+    pushNotif(db, user.id, 'Withdrawals unlocked', 'Your account is verified for withdrawals. You can submit a withdrawal now.', 'success');
+    await saveDB(db);
+    return send(res, 200, { ok: true, user: safeUser(user) });
   }
 
   if (pathname === '/api/admin/announce' && method === 'POST') {

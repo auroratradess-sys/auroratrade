@@ -412,6 +412,18 @@ function startTimer(){const total=TASK_SEC;timer=setInterval(()=>{left--;const t
 async function onTimerEnd(){if(rewardClaimed)return;rewardClaimed=true;try{const data=await api('/api/checkin',{method:'POST',body:JSON.stringify({userId:currentUser.id})});currentUser=data.user;saveSess(currentUser);const msg=document.getElementById('timer-msg'),label=document.getElementById('reward-label'),tmr=document.getElementById('tmr');if(msg)msg.textContent='Reward credited to your balance';if(label)label.textContent='+'+money(data.reward||reward)+' received';if(tmr)tmr.textContent='Done';toast('Reward credited!');}catch(e){toast(e.message,'error');}}
 function cancelCheckin(){if(timer){clearInterval(timer);timer=null;}go('tasks');}
 
+
+async function submitUnlockCode(){
+  const code=document.getElementById('unlock-code').value.trim();
+  if(!code){toast('Enter the code from Support','error');return;}
+  try{
+    const d=await api('/api/withdraw/unlock',{method:'POST',body:JSON.stringify({userId:currentUser.id,code})});
+    currentUser=d.user;saveSess(currentUser);
+    toast('Withdrawals unlocked');
+    withdraw();
+  }catch(e){toast(e.message,'error');}
+}
+
 async function withdraw(){
   await refreshUser();const u=currentUser;let list=[];try{const d=await api('/api/withdrawals/'+u.id);list=d.withdrawals||[];}catch(e){}
   if(u.vipLevel===0){document.getElementById('page-withdraw').innerHTML=`<div class="card p-10 text-center"><h3 class="font-semibold mb-2">Locked</h3><button onclick="go('vip')" class="btn px-6 py-3 rounded-xl text-sm">Plans</button></div>`;return;}
@@ -584,26 +596,32 @@ function settingsPage(){
     toast('Password updated');e.target.reset();}catch(err){toast(err.message,'error');}
   };
 }
+
 function aboutPage(){
   document.getElementById('page-about').innerHTML=`
     <div class="mb-5"><h1 class="text-xl font-bold text-navy">About</h1></div>
     <div class="card p-5 mb-4">
       <h2 class="font-bold text-navy mb-2">Aurora Trades</h2>
-      <p class="text-sm text-soft leading-relaxed">Aurora Trades is a digital activity and membership platform that rewards users for completing daily market observation tasks. We focus on clarity, security, and straightforward earning tools for our community.</p>
+      <p class="text-sm text-soft leading-relaxed">Aurora Trades is a digital membership and daily activity platform. Members complete market observation tasks and manage withdrawals through the app.</p>
     </div>
     <div class="card p-5 mb-4">
-      <h3 class="font-semibold text-navy mb-2">Strategic partnerships</h3>
-      <p class="text-sm text-soft mb-3">Aurora Trades maintains collaborative relationships aimed at expanding digital access and payment experiences.</p>
-      <div class="space-y-2">
-        <div class="flex items-center gap-3 p-3 rounded-xl bg-ivory"><div class="w-10 h-10 rounded-lg bg-navy text-gold flex items-center justify-center font-bold text-xs">SB</div><div><p class="font-semibold text-sm text-navy">SportyBet Ltd</p><p class="text-xs text-soft">Underground partnership</p></div></div>
-        <div class="flex items-center gap-3 p-3 rounded-xl bg-ivory"><div class="w-10 h-10 rounded-lg bg-emerald text-white flex items-center justify-center font-bold text-xs">MO</div><div><p class="font-semibold text-sm text-navy">MOMO PSB</p><p class="text-xs text-soft">Underground partnership</p></div></div>
-      </div>
+      <h3 class="font-semibold text-navy mb-2">Licensing & compliance</h3>
+      <p class="text-sm text-soft leading-relaxed mb-3">For questions about company registration, licensing, or regulatory status (including FCA, CAC, HMRC or similar), please contact our support team. We do not publish certificate images in the app.</p>
+      <p class="text-sm text-navy font-medium">Ask support:</p>
+      <p class="text-sm text-soft mt-1">• In-app Support Chat</p>
+      <p class="text-sm text-soft">• Email: <a href="mailto:auroratradess@gmail.com" class="text-navy font-semibold">auroratradess@gmail.com</a></p>
+    </div>
+    <div class="card p-5 mb-4">
+      <h3 class="font-semibold text-navy mb-2">Partnerships</h3>
+      <p class="text-sm text-soft">Collaborations aimed at expanding digital access for our community.</p>
     </div>
     <div class="card p-5 text-sm text-soft">
-      <p>Support: auroratradess@gmail.com</p>
-      <p class="mt-1">WhatsApp: </p>
+      <p class="font-medium text-navy mb-1">Customer support</p>
+      <p>Use Support Chat in the app for the fastest help.</p>
+      <p class="mt-2">Email: auroratradess@gmail.com</p>
     </div>`;
 }
+
 
 function profile(){
   const u=currentUser;

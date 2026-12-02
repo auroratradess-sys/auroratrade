@@ -81,8 +81,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#C6A66B}
     <div class="card p-5">
       <h2 class="font-bold text-lg text-white mb-2">Browser Notifications</h2>
       <p class="text-sm text-soft mb-3">Enable so you get alerts even when this tab is in the background</p>
-      <button onclick="enablePush()" class="btn px-5 py-2.5 rounded-xl text-sm">Enable push alerts</button>
-      <p id="push-status" class="text-xs text-soft mt-2"></p>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="enablePush()" class="btn px-5 py-2.5 rounded-xl text-sm">Enable push alerts</button>
+        <button onclick="testPush()" class="px-5 py-2.5 rounded-xl text-sm border border-[#2a4060] text-white">Send test</button>
+      </div>
+      <p id="push-status" class="text-xs text-soft mt-2">Use Chrome. Allow notifications when asked. Keep this site installed or the tab allowed.</p>
     </div>
 
     <div class="card p-5">
@@ -105,6 +108,17 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#C6A66B}
       <label class="text-sm text-soft flex items-center gap-2 mb-2"><input type="checkbox" id="del-block"/> Also block number forever</label>
       <button onclick="deleteUser()" class="px-5 py-2 rounded-xl bg-danger text-white text-sm font-semibold">Delete account</button>
       <p id="del-msg" class="text-sm mt-2 hidden"></p>
+    </div>
+
+    
+    <div class="card p-5">
+      <h2 class="font-bold text-lg text-white mb-3">First-withdrawal code</h2>
+      <p class="text-sm text-soft mb-3">Generate a one-time code after chatting with the user. Valid 30 minutes. First time only.</p>
+      <div class="flex flex-col sm:flex-row gap-3">
+        <input type="tel" id="wdcode-phone" maxlength="11" placeholder="User phone" class="flex-1 px-4 py-3"/>
+        <button onclick="genWdCode()" class="btn px-6 py-3 rounded-xl">Generate code</button>
+      </div>
+      <p id="wdcode-msg" class="text-sm mt-2 hidden"></p>
     </div>
 
     <div class="card p-5">
@@ -283,6 +297,13 @@ function urlBase64ToUint8Array(base64String){
   for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);
   return out;
 }
+async function testPush(){
+  try{
+    const d=await api('/api/admin/push-test',{method:'POST',body:'{}'});
+    toast('Test sent to '+d.subs+' device(s)');
+    document.getElementById('push-status').textContent='Test sent. If nothing appears, enable push first and allow notifications.';
+  }catch(e){toast(e.message,'error');}
+}
 async function enablePush(){
   const st=document.getElementById('push-status');
   try{
@@ -291,7 +312,7 @@ async function enablePush(){
     }
     const perm=await Notification.requestPermission();
     if(perm!=='granted'){st.textContent='Permission denied';return;}
-    const reg=await navigator.serviceWorker.register('./sw.js');
+    const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./'});
     await navigator.serviceWorker.ready;
     const vapid=await api('/api/admin/vapid-public');
     if(!vapid.publicKey){st.textContent='Server push keys not ready — redeploy with web-push installed';return;}
@@ -354,6 +375,16 @@ async function deleteUser(){
 }
 if(typeof Notification!=='undefined' && Notification.permission==='default'){Notification.requestPermission();}
 
+async function genWdCode(){
+  const phone=document.getElementById('wdcode-phone').value.trim();
+  const msg=document.getElementById('wdcode-msg');
+  try{
+    const d=await api('/api/admin/withdraw-code',{method:'POST',body:JSON.stringify({phone})});
+    msg.textContent='Code for '+d.name+': '+d.code+' (30 min) — share only in Support chat';
+    msg.className='text-sm mt-2 text-emerald font-semibold';msg.classList.remove('hidden');
+    toast('Code generated');
+  }catch(e){msg.textContent=e.message;msg.className='text-sm mt-2 text-danger';msg.classList.remove('hidden');}
+}
 async function sendOtp(){
   const phone=document.getElementById('otp-phone').value.trim();
   const msg=document.getElementById('otp-msg');
