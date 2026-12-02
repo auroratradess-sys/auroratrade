@@ -239,7 +239,12 @@ async function handleAPI(req, res, pathname) {
       const r = db.users.find(u => u.referralCode === String(referralCode).toUpperCase());
       if (r) {
         user.referredBy = r.id;
-        db.referrals.push({ id: uid('ref'), referrerId: r.id, referredId: user.id, referredName: user.name, referredPhone: user.phone, reward: 0, status: 'registered', date: new Date().toISOString(), credited: false });
+        const regComm = Math.round(750 * 0.15); // 15% of welcome bonus
+        r.balance += regComm;
+        r.totalEarnings = (r.totalEarnings || 0) + regComm;
+        db.referrals.push({ id: uid('ref'), referrerId: r.id, referredId: user.id, referredName: user.name, referredPhone: user.phone, reward: regComm, status: 'registered', date: new Date().toISOString(), credited: false, regCommission: regComm });
+        db.transactions.push({ id: uid('tx'), userId: r.id, type: 'referral_reg_commission', amount: regComm, status: 'success', date: new Date().toISOString(), ref: 'RC-' + Date.now(), meta: { from: user.phone } });
+        pushNotif(db, r.id, 'Referral commission', 'You earned ₦' + regComm.toLocaleString() + ' (15% registration commission).', 'success');
       }
     }
     db.users.push(user);
@@ -313,7 +318,7 @@ async function handleAPI(req, res, pathname) {
         needsUnlock: true
       });
     }
-    if (!amount || amount < 10 || amount > user.balance) return send(res, 400, { error: 'Invalid amount' });
+    if (!amount || amount < 1000 || amount > user.balance) return send(res, 400, { error: 'Minimum withdrawal is ₦1,000' });
     user.balance -= amount;
     user.bank = { provider, account, name };
     const wdId = uid('wd');
@@ -423,7 +428,25 @@ async function handleAPI(req, res, pathname) {
     const wUser = db.users.find(u => u.id === w.userId);
     if (body.action === 'approve') {
       w.status = 'completed'; if (tx) tx.status = 'success'; w.processedAt = new Date().toISOString();
-      if (wUser) pushNotif(db, wUser.id, 'Withdrawal successful', 'Your withdrawal of ₦' + Number(w.amount).toLocaleString() + ' was approved and processed.', 'success');
+      if (wUser) {
+        pushNotif(db, wUser.id, 'Withdrawal successful', 'Your withdrawal of ₦' + Number(w.amount).toLocaleString() + ' was approved and processed.', 'success');
+        // 15% first-withdrawal commission to referrer (once)
+        if (wUser.referredBy && !wUser.firstWithdrawCommissionPaid) {
+          const refUser = db.users.find(u => u.id === wUser.referredBy);
+          if (refUser) {
+            const comm = Math.round(Number(w.amount) * 0.15);
+            if (comm > 0) {
+              refUser.balance += comm;
+              refUser.totalEarnings = (refUser.totalEarnings || 0) + comm;
+              wUser.firstWithdrawCommissionPaid = true;
+              db.transactions.push({ id: uid('tx'), userId: refUser.id, type: 'referral_first_wd_commission', amount: comm, status: 'success', date: new Date().toISOString(), ref: 'FW-' + Date.now(), meta: { from: wUser.phone, base: w.amount } });
+              pushNotif(db, refUser.id, 'First-withdrawal commission', 'You earned ₦' + comm.toLocaleString() + ' (15% of your referral\'s first withdrawal).', 'success');
+              const refRow = (db.referrals || []).find(r => r.referredId === wUser.id);
+              if (refRow) { refRow.firstWdCommission = comm; refRow.status = 'active'; }
+            }
+          }
+        }
+      }
     } else {
       w.status = 'rejected'; if (tx) tx.status = 'rejected';
       w.rejectReason = body.reason || 'Rejected by admin';

@@ -414,37 +414,100 @@ function cancelCheckin(){if(timer){clearInterval(timer);timer=null;}go('tasks');
 
 
 async function submitUnlockCode(){
-  const code=document.getElementById('unlock-code').value.trim();
-  if(!code){toast('Enter the code from Support','error');return;}
+  const input=document.getElementById('unlock-code');
+  const code=(input&&input.value||'').trim();
+  if(!/^\d{6}$/.test(code)){toast('Enter the 6-digit code from Support','error');return;}
   try{
     const d=await api('/api/withdraw/unlock',{method:'POST',body:JSON.stringify({userId:currentUser.id,code})});
     currentUser=d.user;saveSess(currentUser);
-    toast('Withdrawals unlocked');
+    toast('Unlocked — you can withdraw now');
     withdraw();
   }catch(e){toast(e.message,'error');}
 }
-
 async function withdraw(){
-  await refreshUser();const u=currentUser;let list=[];try{const d=await api('/api/withdrawals/'+u.id);list=d.withdrawals||[];}catch(e){}
-  if(u.vipLevel===0){document.getElementById('page-withdraw').innerHTML=`<div class="card p-10 text-center"><h3 class="font-semibold mb-2">Locked</h3><button onclick="go('vip')" class="btn px-6 py-3 rounded-xl text-sm">Plans</button></div>`;return;}
-  document.getElementById('page-withdraw').innerHTML=`<div class="mb-5"><h1 class="text-xl font-bold text-navy">Withdraw</h1></div>
-  <div class="card p-5 mb-4 bg-ivory"><p class="text-xs text-soft">Available</p><p class="text-2xl font-extrabold">${money(u.balance)}</p></div>
-  <div class="card p-5 mb-5"><form id="wd-form" class="space-y-4">
-  <select id="wd-provider" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory" required><option value="">Provider</option><option>PalmPay</option><option>OPay</option><option>Moniepoint</option><option>Kuda</option></select>
-  <input type="text" id="wd-account" maxlength="10" placeholder="Account number" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory" required/>
-  <input type="text" id="wd-name" placeholder="Account name" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory" required/>
-  <input type="number" id="wd-amount" min="10" placeholder="Amount" class="w-full px-4 py-3 rounded-xl border border-line bg-ivory" required/>
-  <button type="submit" class="btn w-full py-3.5 rounded-xl font-semibold text-sm">Request</button></form></div>
-  <div class="card p-5">${list.length===0?'<p class="text-center text-soft text-sm py-4">No withdrawals</p>':list.map(w=>`<div class="flex justify-between py-3 border-b border-line last:border-0"><div><p class="text-sm font-medium">${money(w.amount)} → ${w.provider}</p><p class="text-xs text-soft">${fdate(w.date)}</p></div><span class="text-xs px-2 py-1 rounded-full status-${w.status}">${w.status}</span></div>`).join('')}</div>`;
-  document.getElementById('wd-form').onsubmit=async e=>{e.preventDefault();
-    const provider=document.getElementById('wd-provider').value,account=document.getElementById('wd-account').value.trim(),name=document.getElementById('wd-name').value.trim(),amount=parseFloat(document.getElementById('wd-amount').value);
-    if(!provider||!account||!name||isNaN(amount)||amount<10){toast('Check fields','error');return;}
-    if(amount>u.balance){toast('Insufficient','error');return;}
-    if(!confirm('Withdraw '+money(amount)+'?'))return;
-    try{const data=await api('/api/withdraw',{method:'POST',body:JSON.stringify({userId:u.id,amount,provider,account,name})});currentUser=data.user;saveSess(currentUser);toast('Withdrawal successfully submitted');withdraw();}catch(err){toast(err.message,'error');}
+  await refreshUser();
+  const u=currentUser;
+  if(!u)return;
+  let list=[];
+  try{const d=await api('/api/withdrawals/'+u.id);list=d.withdrawals||[];}catch(e){}
+
+  if(u.vipLevel===0){
+    document.getElementById('page-withdraw').innerHTML=`<div class="card p-10 text-center"><h3 class="font-semibold mb-2">Membership required</h3><p class="text-sm text-soft mb-4">Activate a plan to withdraw</p><button onclick="go('vip')" class="btn px-6 py-3 rounded-xl text-sm">View Plans</button></div>`;
+    return;
+  }
+
+  // First-time verification code box
+  if(u.withdrawUnlocked===false){
+    document.getElementById('page-withdraw').innerHTML=`
+      <div class="mb-5"><h1 class="text-xl font-bold text-navy">Withdraw</h1>
+      <p class="text-sm text-soft">Minimum ₦1,000 · First withdrawal verification</p></div>
+      <div class="card p-5 mb-4 border-2 border-navy">
+        <h2 class="font-bold text-navy mb-2">Enter verification code</h2>
+        <p class="text-sm text-soft mb-4">Open Support Chat and ask an agent for your first-withdrawal code. Enter the 6-digit code below (one time only).</p>
+        <label class="text-xs font-medium text-soft">Code from Support</label>
+        <input type="text" id="unlock-code" maxlength="6" placeholder="000000" class="w-full mt-1 mb-4 px-4 py-3.5 rounded-xl border-2 border-navy bg-ivory text-center text-xl font-bold tracking-[0.3em]" inputmode="numeric" autocomplete="one-time-code"/>
+        <button type="button" onclick="submitUnlockCode()" class="btn w-full py-3.5 rounded-xl font-semibold">Verify & continue</button>
+      </div>
+      <button type="button" onclick="go('support')" class="w-full py-3 rounded-xl border border-line text-sm font-semibold text-navy">Open Support Chat</button>
+      <p class="text-xs text-soft text-center mt-4">After this, you will not need a code again.</p>`;
+    setTimeout(()=>{const el=document.getElementById('unlock-code');if(el)el.focus();},300);
+    return;
+  }
+
+  document.getElementById('page-withdraw').innerHTML=`
+    <div class="mb-5"><h1 class="text-xl font-bold text-navy">Withdraw</h1>
+    <p class="text-sm text-soft">Minimum ₦1,000</p></div>
+    <div class="card p-5 mb-4 bg-ivory"><p class="text-xs text-soft">Available</p><p class="text-2xl font-extrabold text-navy">${money(u.balance)}</p></div>
+    <div class="card p-5 mb-5">
+      <form id="wd-form" class="space-y-4">
+        <div>
+          <label class="text-xs font-medium text-soft">Provider</label>
+          <select id="wd-provider" class="w-full mt-1 px-4 py-3 rounded-xl border border-line bg-ivory">
+            <option value="PalmPay">PalmPay</option>
+            <option value="OPay">OPay</option>
+            <option value="Bank">Bank Transfer</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs font-medium text-soft">Account number</label>
+          <input id="wd-account" class="w-full mt-1 px-4 py-3 rounded-xl border border-line bg-ivory" placeholder="Account number" inputmode="numeric"/>
+        </div>
+        <div>
+          <label class="text-xs font-medium text-soft">Account name</label>
+          <input id="wd-name" class="w-full mt-1 px-4 py-3 rounded-xl border border-line bg-ivory" placeholder="Name on account"/>
+        </div>
+        <div>
+          <label class="text-xs font-medium text-soft">Amount (min ₦1,000)</label>
+          <input id="wd-amount" type="number" min="1000" class="w-full mt-1 px-4 py-3 rounded-xl border border-line bg-ivory" placeholder="1000"/>
+        </div>
+        <button type="submit" class="btn w-full py-3.5 rounded-xl font-semibold">Submit withdrawal</button>
+      </form>
+    </div>
+    <div class="card p-5">
+      <h3 class="font-semibold text-sm text-navy mb-2">Recent withdrawals</h3>
+      <div id="wd-list">${list.length?list.slice(0,5).map(w=>`<button type="button" class="w-full flex justify-between py-3 border-b border-line last:border-0 text-left" onclick="openWdDetail('${w.id}',${w.amount},'${w.provider}','${w.account}','${(w.name||'').replace(/'/g,'')}','${w.status}','${w.date}','${(w.rejectReason||'').replace(/'/g,'')}')"><div><p class="text-sm font-medium">${money(w.amount)} → ${w.provider}</p><p class="text-xs text-soft">${fdate(w.date)}</p></div><span class="text-xs status-${w.status} px-2 py-1 rounded-full h-fit">${w.status}</span></button>`).join(''):'<p class="text-sm text-soft text-center py-4">No withdrawals yet</p>'}</div>
+    </div>`;
+
+  document.getElementById('wd-form').onsubmit=async e=>{
+    e.preventDefault();
+    const amount=parseFloat(document.getElementById('wd-amount').value);
+    const provider=document.getElementById('wd-provider').value;
+    const account=document.getElementById('wd-account').value.trim();
+    const name=document.getElementById('wd-name').value.trim();
+    if(!account||!name){toast('Fill account details','error');return;}
+    if(!amount||amount<1000){toast('Minimum withdrawal is ₦1,000','error');return;}
+    if(amount>u.balance){toast('Insufficient balance','error');return;}
+    if(!confirm('Submit withdrawal of '+money(amount)+' to '+provider+' '+account+'?'))return;
+    try{
+      await api('/api/withdraw',{method:'POST',body:JSON.stringify({userId:u.id,amount,provider,account,name})});
+      toast('Withdrawal successfully submitted');
+      withdraw();
+    }catch(err){
+      if(err.message&&err.message.indexOf('verification')>=0){toast(err.message,'error');await refreshUser();withdraw();}
+      else toast(err.message,'error');
+    }
   };
 }
-
 
 function openWdDetail(id, amount, provider, account, name, status, date, reason){
   const wrap = document.createElement('div');
